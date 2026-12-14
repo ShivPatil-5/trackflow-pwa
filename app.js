@@ -21,7 +21,7 @@ function installLiquidGlassFilter() {
 
 /* ---------- 1. ICONS (24x24 stroke paths) ---------- */
 const ICON_PATHS = {
-  menu:'M4 7h16M4 12h16M4 17h10', list:'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
+  menu:'M4 7h16M4 12h16M4 17h10', info:'M12 11v5M12 7h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', arrowLeft:'M19 12H5M12 19l-7-7 7-7', github:'M9 19c-4 1-4-2-6-2m12 4v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 19 3.77 5.07 5.07 0 0 0 18.91 0S17.73-.35 15 1.48a13.38 13.38 0 0 0-7 0C5.27-.35 4.09 0 4.09 0A5.07 5.07 0 0 0 4 3.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 8 17.13V21', list:'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
   wallet:'M4 7h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4 7l12-3v3M16 13h2', chart:'M5 20V10M12 20V4M19 20v-7',
   plus:'M12 5v14M5 12h14', chevron:'M6 9l6 6 6-6', trend:'M3 17l6-6 4 4 8-9M15 6h6v6', edit:'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
   coffee:'M5 9h11v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 10h2a2 2 0 0 1 0 4h-2M8 3v3M12 3v3', game:'M6 9h12a3 3 0 0 1 3 3v3a2 2 0 0 1-3.5 1.3L16 15H8l-1.5 1.3A2 2 0 0 1 3 15v-3a3 3 0 0 1 3-3zM8 11v2M7 12h2M16 11.5h.01M18 12.5h.01',
@@ -493,6 +493,71 @@ const categoryOptions = () => [...state.categories].sort((a, b) => (a.type === b
   .map(c => ({ id:c.id, label:c.name, icon:c.icon, group:c.type === 'expense' ? 'Expense' : 'Income' }));
 const CURRENCY_NAMES = { INR:'Indian Rupee', USD:'US Dollar', EUR:'Euro', GBP:'British Pound', JPY:'Japanese Yen', AED:'UAE Dirham' };
 
+/* ---------- PROJECT INFO ---------- */
+const PROJECT_INFO = {
+  creatorName: 'Shiv Patil',
+  creatorRole: 'Creator & developer',
+  appRepositoryUrl: 'https://github.com/ShivPatil-5/TrackFlow',
+  pwaRepositoryUrl: 'https://github.com/ShivPatil-5/trackflow-pwa',
+  linkedinUrl: 'https://www.linkedin.com/in/shiv-patil-13b14242b/'
+};
+
+function safeProjectUrl(value) {
+  try {
+    const url = new URL(String(value || '').trim());
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : '';
+  } catch (_) { return ''; }
+}
+
+function projectLink(url, label, iconName) {
+  const safeUrl = safeProjectUrl(url);
+  return safeUrl
+    ? `<a class="about-link" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer"><span>${icon(iconName, 18)}${label}</span>${icon('chevron', 16)}</a>`
+    : `<div class="about-link about-link-disabled"><span>${icon(iconName, 18)}${label}</span><span class="muted small">Link not added yet</span></div>`;
+}
+
+function openAboutSheet() {
+  const creatorName = String(PROJECT_INFO.creatorName || '').trim() || 'Project creator';
+  const creatorRole = String(PROJECT_INFO.creatorRole || '').trim() || 'Creator & developer';
+  openSheet(`<div class="about-topline"><button id="aboutBack" class="about-back">${icon('arrowLeft', 18)}<span>Back</span></button><span class="muted small">PROJECT INFO</span></div>
+    <div class="about-hero glass">
+      <div class="about-mark">TF</div>
+      <div class="about-eyebrow">PERSONAL FINANCE, SIMPLIFIED</div>
+      <h2>More about TrackFlow</h2>
+      <p class="muted">A personal finance tracker for recording everyday money movement, keeping accounts organized, and understanding spending over time.</p>
+    </div>
+
+    <div class="about-heading">What TrackFlow offers</div>
+    <div class="about-feature-grid">
+      <article class="about-feature glass"><div class="about-feature-icon">${icon('receipt', 19)}</div><div class="about-feature-title">Income, expenses & transfers</div><p class="muted">Record money coming in, spending, and transfers between accounts, with dates, times and notes.</p></article>
+      <article class="about-feature glass"><div class="about-feature-icon">${icon('wallet', 19)}</div><div class="about-feature-title">Multiple accounts</div><p class="muted">Keep balances organized across cash, bank accounts, savings and payment wallets.</p></article>
+      <article class="about-feature glass"><div class="about-feature-icon">${icon('chart', 19)}</div><div class="about-feature-title">Monthly insights</div><p class="muted">Review monthly activity, category totals, trends and comparisons through the analytics views.</p></article>
+      <article class="about-feature glass"><div class="about-feature-icon">${icon('tag', 19)}</div><div class="about-feature-title">Personalized tracking</div><p class="muted">Create custom categories and choose currency, decimal precision, theme and glass appearance.</p></article>
+      <article class="about-feature glass"><div class="about-feature-icon">${icon('calendar', 19)}</div><div class="about-feature-title">Month-by-month records</div><p class="muted">Move between months to review and manage your financial activity.</p></article>
+      <article class="about-feature glass"><div class="about-feature-icon">${icon('bolt', 19)}</div><div class="about-feature-title">Installable & offline-ready</div><p class="muted">Install TrackFlow from a supported browser. The app shell is cached for offline opening after the first online load.</p></article>
+    </div>
+
+    <div class="about-heading">Made by</div>
+    <div class="about-creator glass">
+      <div class="about-avatar">${escapeHtml((creatorName === 'Project creator' ? 'TF' : creatorName.split(/\s+/).slice(0,2).map(part => part[0]).join('')).toUpperCase())}</div>
+      <div class="about-creator-copy"><div class="about-creator-name">${escapeHtml(creatorName)}</div><div class="muted small">${escapeHtml(creatorRole)}</div></div>
+    </div>
+
+    <div class="about-heading">Explore & connect</div>
+    <div class="about-links glass">
+      ${projectLink(PROJECT_INFO.appRepositoryUrl, 'View TrackFlow app repository', 'github')}
+      <div class="about-link-separator"></div>
+      ${projectLink(PROJECT_INFO.pwaRepositoryUrl, 'View TrackFlow PWA repository', 'github')}
+      <div class="about-link-separator"></div>
+      ${projectLink(PROJECT_INFO.linkedinUrl, 'Connect with Shiv on LinkedIn', 'job')}
+    </div>
+
+    <div class="about-note"><strong>Data & privacy</strong><p class="muted">Your records are saved locally in this browser or app installation. This build does not include account sign-in or cloud synchronization. Data is separate on each device/browser, and clearing its site data may remove locally stored records.</p></div>
+    <div class="about-version muted small">TrackFlow · Personal finance, kept simple</div>`, () => {
+      $('aboutBack').onclick = openMenuSheet;
+    });
+}
+
 function openMenuSheet() {
   let newType = 'expense', newIcon = PICKABLE_ICONS[0];
   const option = (value, label, current) => `<button data-value="${value}" class="${String(value) === String(current) ? 'on' : ''}">${label}</button>`;
@@ -506,10 +571,13 @@ function openMenuSheet() {
     <input id="categoryName" class="field" placeholder="Category name">
     <div class="seg" id="categoryTypeSeg">${option('expense', 'Expense', 'expense')}${option('income', 'Income', 'expense')}</div>
     <div class="chips" id="iconPicker">${PICKABLE_ICONS.map(n => `<button class="chip ${n === newIcon ? 'on' : ''}" data-value="${n}" aria-label="${n}">${icon(n, 18)}</button>`).join('')}</div>
-    <button id="saveCategory" class="primary">Add category</button>`, () => {
+    <button id="saveCategory" class="primary">Add category</button>
+    <div class="about-menu-divider"></div>
+    <button id="aboutProjectButton" class="row glass about-menu-entry"><span class="icon">${icon('info', 19)}</span><span class="grow"><span class="about-menu-title">More about the project</span><span class="muted small">Creator, features, repository & links</span></span>${icon('chevron', 18)}</button>`, () => {
     const drawCurrencyButton = () => $('currencyDropdown').innerHTML = dropdownLabel('cash', `${state.settings.currency} · ${CURRENCY_NAMES[state.settings.currency]}`);
     const drawCategoryButton = () => $('categoryDropdown').innerHTML = dropdownLabel('tag', 'Manage categories', state.categories.length + ' total');
     drawCurrencyButton(); drawCategoryButton();
+    $('aboutProjectButton').onclick = openAboutSheet;
     $('currencyDropdown').onclick = () => openDropdown($('currencyDropdown'), {
       options:CURRENCIES.map(code => ({ id:code, label:`${code} · ${CURRENCY_NAMES[code]}`, icon:'cash' })), selected:[state.settings.currency],
       onChange: ([code]) => { state.settings.currency = code; save(); renderAll(); drawCurrencyButton(); } });
