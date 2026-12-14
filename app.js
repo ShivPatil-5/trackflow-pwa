@@ -519,7 +519,7 @@ function projectLink(url, label, iconName) {
 function openAboutSheet() {
   const creatorName = String(PROJECT_INFO.creatorName || '').trim() || 'Project creator';
   const creatorRole = String(PROJECT_INFO.creatorRole || '').trim() || 'Creator & developer';
-  openSheet(`<div class="about-topline"><button id="aboutBack" class="about-back">${icon('arrowLeft', 18)}<span>Back</span></button><span class="muted small">PROJECT INFO</span></div>
+  openSheet(`<div class="about-page"><div class="about-topline"><button id="aboutBack" class="about-back">${icon('arrowLeft', 18)}<span>Back</span></button><span class="muted small">PROJECT INFO</span></div>
     <div class="about-hero glass">
       <div class="about-mark">TF</div>
       <div class="about-eyebrow">PERSONAL FINANCE, SIMPLIFIED</div>
@@ -553,7 +553,7 @@ function openAboutSheet() {
     </div>
 
     <div class="about-note"><strong>Data & privacy</strong><p class="muted">Your records are saved locally in this browser or app installation. This build does not include account sign-in or cloud synchronization. Data is separate on each device/browser, and clearing its site data may remove locally stored records.</p></div>
-    <div class="about-version muted small">TrackFlow · Personal finance, kept simple</div>`, () => {
+    <div class="about-version muted small">TrackFlow · Personal finance, kept simple</div></div>`, () => {
       $('aboutBack').onclick = openMenuSheet;
     });
 }
