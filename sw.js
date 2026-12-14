@@ -1,7 +1,7 @@
 /* TrackFlow PWA service worker
  * Bump CACHE_VERSION whenever the app shell changes.
  */
-const CACHE_VERSION = 'trackflow-pwa-v3-about-creator';
+const CACHE_VERSION = 'trackflow-pwa-v4-about-creator';
 const APP_SHELL = [
   './',
   './index.html',
