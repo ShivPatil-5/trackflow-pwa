@@ -515,11 +515,12 @@ function renderAll() {
 }
 
 /* ---------- 5. BOTTOM SHEETS (add log, adjust account, menu) ---------- */
-function openSheet(html, onMount) {
+function openSheet(html, onMount, options = {}) {
   const overlay = $('overlay'), previous = overlay.firstChild, isSwap = overlay.classList.contains('open') && previous;   // swap = replace a sheet that is already showing
   const title = (html.match(/<h3[^>]*>(.*?)<\/h3>/) || [])[1] || '';
   const silent = isSwap && previous.dataset.title === title;          // same sheet redrawn (e.g. after removing a category): no animation at all
-  const keepScroll = isSwap ? previous.querySelector('.sheetBody').scrollTop : 0;
+  // Normal sheet swaps preserve their scroll position. Screens such as About can explicitly request a fresh top position.
+  const keepScroll = isSwap && !options.resetScroll ? previous.querySelector('.sheetBody').scrollTop : 0;
   // The sheet itself never scrolls (so it slides as one light layer); only .sheetBody scrolls inside it
   overlay.innerHTML = `<div class="glass sheet ${isSwap ? 'swap' : ''} ${silent ? 'silent' : ''}" data-title="${title}"><div class="grabber"></div><div class="sheetBody">${html}</div></div>`;
   const sheet = overlay.firstChild;
@@ -898,9 +899,9 @@ function openAboutSheet() {
     </div>
 
     <div class="about-note"><strong>Data & privacy</strong><p class="muted">Your records are stored locally on this device. App updates at the same TrackFlow website address keep this local data. An optional linked JSON file can be updated automatically after saved changes. This is a device file, not cloud sync. After reinstalling, reconnect the file if browser permissions or saved file access were cleared.</p></div>
-    <div class="about-version muted small">TrackFlow · Personal finance, kept simple</div></div>`, () => {
+    <div class="about-version muted small">TrackFlow · Personal finance, kept simple · Build 2026.12.18</div></div>`, () => {
       $('aboutBack').onclick = openMenuSheet;
-    });
+    }, { resetScroll: true });
 }
 
 function openMenuSheet() {
@@ -925,8 +926,16 @@ function openMenuSheet() {
     <div class="seg" id="categoryTypeSeg">${option('expense', 'Expense', 'expense')}${option('income', 'Income', 'expense')}</div>
     <div class="chips" id="iconPicker">${PICKABLE_ICONS.map(n => `<button class="chip ${n === newIcon ? 'on' : ''}" data-value="${n}" aria-label="${n}">${icon(n, 18)}</button>`).join('')}</div>
     <button id="saveCategory" class="primary">Add category</button>
-    <div class="about-menu-divider"></div>
-    <button id="aboutProjectButton" class="row glass about-menu-entry"><span class="icon">${icon('info', 19)}</span><span class="grow"><span class="about-menu-title">More about the project</span><span class="muted small">Creator, features, repository & links</span></span>${icon('chevron', 18)}</button>`, () => {
+    <div class="about-menu-divider" role="separator" aria-hidden="true"></div>
+    <div class="about-menu-kicker">PROJECT</div>
+    <button id="aboutProjectButton" class="row glass about-menu-entry" type="button" aria-label="More about the project. Creator, features, repositories and links">
+      <span class="icon about-menu-icon">${icon('info', 19)}</span>
+      <span class="grow about-menu-copy">
+        <span class="about-menu-title">More about the project</span>
+        <span class="muted small about-menu-subtitle">Creator, features, repositories and links</span>
+      </span>
+      <span class="about-menu-arrow">${icon('chevron', 18)}</span>
+    </button>`, () => {
     const drawCurrencyButton = () => $('currencyDropdown').innerHTML = dropdownLabel('cash', `${state.settings.currency} · ${CURRENCY_NAMES[state.settings.currency]}`);
     const drawCategoryButton = () => $('categoryDropdown').innerHTML = dropdownLabel('tag', 'Manage categories', state.categories.length + ' total');
     drawCurrencyButton(); drawCategoryButton();

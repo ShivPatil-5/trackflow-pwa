@@ -483,3 +483,116 @@ html.glass-light #tabBar,html.glass-light #monthSwitch,html.glass-light #menuBut
 .backup-action{display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:10px 9px;border-radius:14px;font-size:12px;font-weight:600;text-align:center}
 .backup-copy{font-size:12px;line-height:1.5;margin:5px 0 11px}
 @media(max-width:360px){.backup-actions{grid-template-columns:1fr}.backup-action{justify-content:flex-start;padding-left:14px}}
+
+
+/* About entry in Settings: clear separation and deliberate two-line hierarchy. */
+.sheetBody .about-menu-entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 70px;
+  margin-top: 22px;
+  padding: 13px 14px;
+  border-radius: 16px;
+  text-align: left;
+}
+.sheetBody .about-menu-entry .about-menu-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+}
+.sheetBody .about-menu-entry .about-menu-title {
+  display: block;
+  font-size: 14px;
+  line-height: 1.25;
+  font-weight: 700;
+}
+.sheetBody .about-menu-entry .muted.small {
+  display: block;
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: normal;
+}
+
+/* TrackFlow About menu refresh — intentionally visible spacing and reliable two-line copy. */
+.sheetBody .about-menu-divider {
+  display: block;
+  width: 100%;
+  height: 1px;
+  margin: 20px 2px 14px;
+  background: linear-gradient(90deg, transparent, var(--rim-bottom), transparent);
+  opacity: .9;
+}
+.sheetBody .about-menu-kicker {
+  margin: 0 2px 9px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 1.15px;
+  line-height: 1.2;
+}
+.sheetBody .about-menu-entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 82px;
+  margin: 0 0 10px;
+  padding: 14px;
+  border: 1px solid var(--rim-bottom);
+  border-radius: 18px;
+  background: var(--glass-fill);
+  text-align: left;
+  white-space: normal;
+}
+.sheetBody .about-menu-entry .about-menu-icon {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+}
+.sheetBody .about-menu-entry .about-menu-copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: visible;
+}
+.sheetBody .about-menu-entry .about-menu-title {
+  display: block;
+  width: 100%;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 750;
+  line-height: 1.25;
+  white-space: normal;
+}
+.sheetBody .about-menu-entry .about-menu-subtitle {
+  display: block;
+  width: 100%;
+  margin-top: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+.sheetBody .about-menu-entry .about-menu-arrow {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+}
+.sheetBody .about-menu-entry:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
