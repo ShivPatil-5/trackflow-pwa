@@ -23,7 +23,7 @@ function installLiquidGlassFilter() {
 const ICON_PATHS = {
   menu:'M4 7h16M4 12h16M4 17h10', info:'M12 11v5M12 7h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', arrowLeft:'M19 12H5M12 19l-7-7 7-7', github:'M9 19c-4 1-4-2-6-2m12 4v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 19 3.77 5.07 5.07 0 0 0 18.91 0S17.73-.35 15 1.48a13.38 13.38 0 0 0-7 0C5.27-.35 4.09 0 4.09 0A5.07 5.07 0 0 0 4 3.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 8 17.13V21', list:'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
   wallet:'M4 7h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4 7l12-3v3M16 13h2', chart:'M5 20V10M12 20V4M19 20v-7',
-  plus:'M12 5v14M5 12h14', chevron:'M6 9l6 6 6-6', trend:'M3 17l6-6 4 4 8-9M15 6h6v6', edit:'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
+  plus:'M12 5v14M5 12h14', download:'M12 3v12m0 0 5-5m-5 5-5-5M4 19h16', upload:'M12 21V9m0 0 5 5m-5-5-5 5M4 5h16', chevron:'M6 9l6 6 6-6', trend:'M3 17l6-6 4 4 8-9M15 6h6v6', edit:'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
   coffee:'M5 9h11v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 10h2a2 2 0 0 1 0 4h-2M8 3v3M12 3v3', game:'M6 9h12a3 3 0 0 1 3 3v3a2 2 0 0 1-3.5 1.3L16 15H8l-1.5 1.3A2 2 0 0 1 3 15v-3a3 3 0 0 1 3-3zM8 11v2M7 12h2M16 11.5h.01M18 12.5h.01',
   music:'M9 18V6l10-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z', shirt:'M8 4l-5 3 2 4 2-1v10h10V10l2 1 2-4-5-3a4 4 0 0 1-8 0z',
   wifi:'M3 9a14 14 0 0 1 18 0M6 12.5a9 9 0 0 1 12 0M9 16a4.5 4.5 0 0 1 6 0M12 19.5h.01', fuel:'M5 20V5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v15M3 20h13M14 9h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V8l-3-3M7 8h5',
@@ -47,11 +47,16 @@ const icon = (name, size = 22) =>
 const PICKABLE_ICONS = ['food','coffee','drink','cart','bag','shirt','home','bolt','wifi','receipt','car','bus','bike','fuel','plane','health','pill','dumbbell',
   'fun','game','music','film','tv','camera','book','cap','laptop','wrench','plant','paw','gift','star','job','pig'];
 
-/* ---------- 2. STATE (saved to the phone with localStorage) ---------- */
+/* ---------- 2. STATE (persistent local storage + safe migrations) ---------- */
+// IMPORTANT: Keep STORAGE_KEY stable across releases. Changing it makes existing
+// installations appear empty even though their previous data is still on-device.
 const STORAGE_KEY = 'trackflow.v1';
+const STORAGE_BACKUP_KEY = 'trackflow.backup.v1';
+const STORAGE_CORRUPT_KEY = 'trackflow.corrupt.v1';
+const STORAGE_SCHEMA_VERSION = 3;
 const CURRENCIES = ['INR','USD','EUR','GBP','JPY','AED'];
 const defaultState = () => ({
-  settings: { currency: 'INR', theme: 'dark', decimals: 2, glass: 'liquid' },
+  settings: { currency: 'INR', theme: 'dark', decimals: 2, glass: 'light' },
   categories: [
     { id:'food', name:'Food', icon:'food', type:'expense' }, { id:'transport', name:'Transport', icon:'car', type:'expense' },
     { id:'rent', name:'Rent', icon:'home', type:'expense' }, { id:'shopping', name:'Shopping', icon:'bag', type:'expense' },
@@ -66,8 +71,313 @@ const defaultState = () => ({
   ],
   logs: []   // { id, type:'income'|'expense', amount, categoryId, note, date:'YYYY-MM-DD' }
 });
-let state = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') || defaultState();
-const save = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+
+// Add new schema migrations here as features evolve. Migrations must preserve
+// unknown fields and existing records; never replace a user's arrays with blanks.
+function migrateStoredState(raw) {
+  const defaults = defaultState();
+  const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const migrated = { ...defaults, ...source };
+  const savedSettings = source.settings && typeof source.settings === 'object' ? source.settings : {};
+  migrated.settings = { ...defaults.settings, ...savedSettings };
+  if (!CURRENCIES.includes(migrated.settings.currency)) migrated.settings.currency = 'INR';
+  if (!['light','dark'].includes(migrated.settings.theme)) migrated.settings.theme = 'dark';
+  if (!['light','liquid'].includes(migrated.settings.glass)) migrated.settings.glass = 'light';
+  if (!Number.isFinite(Number(migrated.settings.decimals))) migrated.settings.decimals = 2;
+  migrated.settings.decimals = Math.min(3, Math.max(0, Number(migrated.settings.decimals)));
+  migrated.categories = Array.isArray(source.categories) ? source.categories : defaults.categories;
+  migrated.accounts = Array.isArray(source.accounts) ? source.accounts : defaults.accounts;
+  migrated.logs = Array.isArray(source.logs) ? source.logs : defaults.logs;
+  migrated._schemaVersion = STORAGE_SCHEMA_VERSION;
+  if (typeof migrated._lastModifiedAt !== 'string') migrated._lastModifiedAt = new Date().toISOString();
+  return migrated;
+}
+
+let lastGoodSerializedState = null;
+let localStateWasFound = false;
+function loadStoredState() {
+  let primaryRaw = null, backupRaw = null;
+  try { primaryRaw = localStorage.getItem(STORAGE_KEY); } catch (error) { console.error('TrackFlow storage read failed:', error); }
+  try { backupRaw = localStorage.getItem(STORAGE_BACKUP_KEY); } catch (error) { console.error('TrackFlow backup read failed:', error); }
+
+  for (const [raw, source] of [[primaryRaw, 'primary'], [backupRaw, 'backup']]) {
+    if (!raw) continue;
+    try {
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
+      lastGoodSerializedState = raw;
+      localStateWasFound = true;
+      if (source === 'backup' && primaryRaw) {
+        try { localStorage.setItem(STORAGE_CORRUPT_KEY, primaryRaw); } catch (_) {}
+      }
+      return migrateStoredState(parsed);
+    } catch (error) {
+      if (source === 'primary') console.warn('TrackFlow primary data could not be parsed; trying its backup.', error);
+    }
+  }
+  return defaultState();
+}
+
+let state = loadStoredState();
+const hadLocalDataAtStartup = localStateWasFound;
+
+/* ---------- LINKED LOCAL BACKUP FILE ----------
+   A user-selected JSON file lives outside browser storage. In supported browsers,
+   TrackFlow remembers its file handle in IndexedDB and rewrites it after each save.
+   Browser permissions are always checked before reading/writing; no silent access
+   or permission prompts are attempted in the background. */
+const LINKED_BACKUP_DB = 'trackflow-linked-backup';
+const LINKED_BACKUP_STORE = 'handles';
+const LINKED_BACKUP_HANDLE_KEY = 'primary';
+let linkedBackupHandle = null;
+let linkedBackupStatus = 'not-connected';
+let linkedBackupWriteQueue = Promise.resolve();
+let backupDbPromise = null;
+
+function openLinkedBackupDb() {
+  if (!('indexedDB' in window)) return Promise.reject(new Error('IndexedDB is unavailable.'));
+  if (backupDbPromise) return backupDbPromise;
+  backupDbPromise = new Promise((resolve, reject) => {
+    const request = indexedDB.open(LINKED_BACKUP_DB, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(LINKED_BACKUP_STORE)) db.createObjectStore(LINKED_BACKUP_STORE);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('Could not open backup settings.'));
+  });
+  return backupDbPromise;
+}
+
+async function storeLinkedBackupHandle(handle) {
+  const db = await openLinkedBackupDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(LINKED_BACKUP_STORE, 'readwrite');
+    tx.objectStore(LINKED_BACKUP_STORE).put(handle, LINKED_BACKUP_HANDLE_KEY);
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error || new Error('Could not remember the backup file.'));
+  });
+}
+
+async function getLinkedBackupHandle() {
+  const db = await openLinkedBackupDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(LINKED_BACKUP_STORE, 'readonly');
+    const request = tx.objectStore(LINKED_BACKUP_STORE).get(LINKED_BACKUP_HANDLE_KEY);
+    request.onsuccess = () => resolve(request.result || null);
+    request.onerror = () => reject(request.error || new Error('Could not read the saved backup link.'));
+  });
+}
+
+function setLinkedBackupStatus(status, message) {
+  linkedBackupStatus = status;
+  const element = document.getElementById('linkedBackupStatus');
+  if (element) element.textContent = message || ({
+    connected: 'Automatic backup connected. TrackFlow updates this file whenever you save a change.',
+    'permission-needed': 'Backup file remembered. Tap Reconnect to allow access again.',
+    'not-connected': 'No automatic backup file connected yet.',
+    unsupported: 'Automatic file linking is not supported here. Use Export backup instead.',
+    error: 'Automatic backup could not be updated. Reconnect the file or export a backup.'
+  }[status] || 'Backup status unavailable.');
+}
+
+function makeBackupPayload(data = state) {
+  const timestamp = data && data._lastModifiedAt ? data._lastModifiedAt : new Date().toISOString();
+  return {
+    app: 'TrackFlow',
+    schemaVersion: STORAGE_SCHEMA_VERSION,
+    exportedAt: new Date().toISOString(),
+    updatedAt: timestamp,
+    data
+  };
+}
+
+function parseTrackFlowBackup(text) {
+  const parsed = JSON.parse(text);
+  const imported = parsed && parsed.app === 'TrackFlow' && parsed.data ? parsed.data : parsed;
+  if (!imported || typeof imported !== 'object' || Array.isArray(imported) ||
+      !Array.isArray(imported.logs) || !Array.isArray(imported.accounts) || !Array.isArray(imported.categories)) {
+    throw new Error('This file is not a valid TrackFlow backup.');
+  }
+  if (parsed && parsed.app === 'TrackFlow' && parsed.updatedAt && !imported._lastModifiedAt) {
+    imported._lastModifiedAt = parsed.updatedAt;
+  } else if (parsed && parsed.exportedAt && !imported._lastModifiedAt) {
+    imported._lastModifiedAt = parsed.exportedAt;
+  }
+  return { payload: parsed && parsed.app === 'TrackFlow' ? parsed : makeBackupPayload(imported), data: migrateStoredState(imported) };
+}
+
+async function writeLinkedBackupSnapshot(serializedState) {
+  if (!linkedBackupHandle) return false;
+  const handle = linkedBackupHandle;
+  try {
+    if (typeof handle.queryPermission !== 'function' || typeof handle.createWritable !== 'function') {
+      setLinkedBackupStatus('unsupported');
+      return false;
+    }
+    const permission = await handle.queryPermission({ mode: 'readwrite' });
+    if (permission !== 'granted') {
+      setLinkedBackupStatus('permission-needed');
+      return false;
+    }
+    const data = serializedState ? JSON.parse(serializedState) : state;
+    const writable = await handle.createWritable();
+    await writable.write(JSON.stringify(makeBackupPayload(data), null, 2));
+    await writable.close();
+    setLinkedBackupStatus('connected');
+    return true;
+  } catch (error) {
+    console.warn('TrackFlow linked backup write failed:', error);
+    setLinkedBackupStatus('error');
+    return false;
+  }
+}
+
+function queueLinkedBackupWrite(serializedState) {
+  if (!linkedBackupHandle) return;
+  linkedBackupWriteQueue = linkedBackupWriteQueue
+    .catch(() => {})
+    .then(() => writeLinkedBackupSnapshot(serializedState));
+}
+
+async function createLinkedBackupFile() {
+  if (typeof window.showSaveFilePicker !== 'function') {
+    setLinkedBackupStatus('unsupported');
+    alert('Your browser does not support linking a backup file. Use Export backup to save a JSON copy.');
+    return;
+  }
+  try {
+    const handle = await window.showSaveFilePicker({
+      suggestedName: 'TrackFlow-backup.json',
+      types: [{ description: 'TrackFlow backup', accept: { 'application/json': ['.json'] } }]
+    });
+    let permission = await handle.queryPermission({ mode: 'readwrite' });
+    if (permission !== 'granted') permission = await handle.requestPermission({ mode: 'readwrite' });
+    if (permission !== 'granted') throw new Error('File access was not granted.');
+    linkedBackupHandle = handle;
+    await storeLinkedBackupHandle(handle);
+    const saved = await writeLinkedBackupSnapshot();
+    if (!saved) throw new Error('TrackFlow could not write to the selected file.');
+    alert('Automatic backup is connected. TrackFlow will update this JSON file after saved changes. Keep the file and do not rename or move it without reconnecting it.');
+  } catch (error) {
+    if (error && error.name === 'AbortError') return;
+    console.error('TrackFlow could not create linked backup:', error);
+    alert(error.message || 'Could not connect the backup file.');
+  }
+}
+
+async function activateLinkedBackupHandle(handle) {
+  const file = await handle.getFile();
+  const parsed = parseTrackFlowBackup(await file.text());
+  const remoteTime = Date.parse(parsed.data._lastModifiedAt || parsed.payload.updatedAt || parsed.payload.exportedAt || 0) || 0;
+  const localTime = Date.parse(state._lastModifiedAt || 0) || 0;
+  let restoreRemote = !hadLocalDataAtStartup && !(state.logs && state.logs.length);
+  if (!restoreRemote && remoteTime > localTime) {
+    restoreRemote = confirm('The selected backup file is newer than the data currently on this device. Restore the newer backup?');
+  }
+  linkedBackupHandle = handle;
+  await storeLinkedBackupHandle(handle);
+  if (restoreRemote) state = parsed.data;
+  save();
+  ensureCategoryColors();
+  if (typeof renderAll === 'function') renderAll();
+  setLinkedBackupStatus('connected');
+  alert(restoreRemote ? 'Backup reconnected and data restored.' : 'Backup file reconnected. Your current data was kept and the file will now be updated.');
+}
+
+async function reconnectLinkedBackupFile() {
+  try {
+    // Prefer the previously linked handle. This usually only needs a fresh
+    // permission approval after a browser restart, without choosing the file again.
+    let handle = linkedBackupHandle || await getLinkedBackupHandle();
+    if (handle && typeof handle.requestPermission === 'function') {
+      let permission = await handle.queryPermission({ mode: 'readwrite' });
+      if (permission !== 'granted') permission = await handle.requestPermission({ mode: 'readwrite' });
+      if (permission === 'granted') {
+        await activateLinkedBackupHandle(handle);
+        return;
+      }
+    }
+
+    // If reinstall/browser cleanup removed the saved handle, the user must pick
+    // their backup file again. The browser intentionally requires this gesture.
+    if (typeof window.showOpenFilePicker !== 'function') {
+      setLinkedBackupStatus('unsupported');
+      alert('Your browser does not support linking a backup file. Use Restore backup to select a JSON copy.');
+      return;
+    }
+    const [pickedHandle] = await window.showOpenFilePicker({
+      multiple: false,
+      types: [{ description: 'TrackFlow backup', accept: { 'application/json': ['.json'] } }]
+    });
+    let permission = await pickedHandle.queryPermission({ mode: 'readwrite' });
+    if (permission !== 'granted') permission = await pickedHandle.requestPermission({ mode: 'readwrite' });
+    if (permission !== 'granted') throw new Error('File access was not granted.');
+    await activateLinkedBackupHandle(pickedHandle);
+  } catch (error) {
+    if (error && error.name === 'AbortError') return;
+    console.error('TrackFlow backup reconnect failed:', error);
+    alert(error.message || 'Could not reconnect this backup file.');
+  }
+}
+async function initializeLinkedBackup() {
+  try {
+    if (navigator.storage && typeof navigator.storage.persist === 'function') {
+      navigator.storage.persist().catch(() => {});
+    }
+    linkedBackupHandle = await getLinkedBackupHandle();
+    if (!linkedBackupHandle) {
+      setLinkedBackupStatus('not-connected');
+      return;
+    }
+    if (typeof linkedBackupHandle.queryPermission !== 'function') {
+      setLinkedBackupStatus('unsupported');
+      return;
+    }
+    const permission = await linkedBackupHandle.queryPermission({ mode: 'readwrite' });
+    if (permission !== 'granted') {
+      setLinkedBackupStatus('permission-needed');
+      return;
+    }
+    const file = await linkedBackupHandle.getFile();
+    const parsed = parseTrackFlowBackup(await file.text());
+    const remoteTime = Date.parse(parsed.data._lastModifiedAt || parsed.payload.updatedAt || parsed.payload.exportedAt || 0) || 0;
+    const localTime = Date.parse(state._lastModifiedAt || 0) || 0;
+    if (!hadLocalDataAtStartup || remoteTime > localTime) {
+      state = parsed.data;
+      save();
+    } else {
+      await writeLinkedBackupSnapshot();
+    }
+    setLinkedBackupStatus('connected');
+  } catch (error) {
+    console.warn('TrackFlow could not initialize linked backup:', error);
+    setLinkedBackupStatus('permission-needed');
+  }
+}
+
+const save = () => {
+  try {
+    state._lastModifiedAt = new Date().toISOString();
+    const serialized = JSON.stringify({ ...state, _schemaVersion: STORAGE_SCHEMA_VERSION });
+    // Keep the last known-good state as a recovery point before replacing it.
+    if (lastGoodSerializedState && lastGoodSerializedState !== serialized) {
+      try { localStorage.setItem(STORAGE_BACKUP_KEY, lastGoodSerializedState); } catch (backupError) {
+        console.warn('TrackFlow could not refresh its recovery copy:', backupError);
+      }
+    }
+    localStorage.setItem(STORAGE_KEY, serialized);
+    lastGoodSerializedState = serialized;
+    queueLinkedBackupWrite(serialized);
+    return true;
+  } catch (error) {
+    console.error('TrackFlow could not save local data:', error);
+    alert('TrackFlow could not save your latest changes on this device. Please export a backup when storage is available.');
+    return false;
+  }
+};
+// Persist the normalized shape once, while retaining the previous valid state above.
+save();
 
 let viewedMonth = (d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 7))(new Date());   // 'YYYY-MM' currently shown by the month toggle
 let activeTab = 0;
@@ -493,11 +803,48 @@ const categoryOptions = () => [...state.categories].sort((a, b) => (a.type === b
   .map(c => ({ id:c.id, label:c.name, icon:c.icon, group:c.type === 'expense' ? 'Expense' : 'Income' }));
 const CURRENCY_NAMES = { INR:'Indian Rupee', USD:'US Dollar', EUR:'Euro', GBP:'British Pound', JPY:'Japanese Yen', AED:'UAE Dirham' };
 
+/* ---------- LOCAL DATA BACKUP / RESTORE ---------- */
+function exportLocalBackup() {
+  try {
+    const payload = makeBackupPayload(state);
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `trackflow-backup-${new Date().toISOString().slice(0,10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    console.error('TrackFlow backup export failed:', error);
+    alert('Could not export the backup. Please try again.');
+  }
+}
+
+async function restoreLocalBackup(file) {
+  try {
+    const parsed = parseTrackFlowBackup(await file.text());
+    const imported = parsed.data;
+    if (!confirm('Restore this backup? Your current TrackFlow data will be replaced. Export the current data first if you want to keep a separate copy.')) return;
+    // save() retains the current valid state as the recovery copy before replacement.
+    save();
+    state = migrateStoredState(imported);
+    if (!save()) return;
+    ensureCategoryColors();
+    renderAll();
+    openMenuSheet();
+    alert('TrackFlow backup restored successfully.');
+  } catch (error) {
+    console.error('TrackFlow backup restore failed:', error);
+    alert(error.message || 'Could not restore this backup. Your existing data has not been changed.');
+  }
+}
+
 /* ---------- PROJECT INFO ---------- */
 const PROJECT_INFO = {
   creatorName: 'Shiv Patil',
   creatorRole: 'Creator & developer',
-  appRepositoryUrl: 'https://github.com/ShivPatil-5/TrackFlow',
   pwaRepositoryUrl: 'https://github.com/ShivPatil-5/trackflow-pwa',
   linkedinUrl: 'https://www.linkedin.com/in/shiv-patil-13b14242b/'
 };
@@ -545,14 +892,12 @@ function openAboutSheet() {
 
     <div class="about-heading">Explore & connect</div>
     <div class="about-links glass">
-      ${projectLink(PROJECT_INFO.appRepositoryUrl, 'View TrackFlow app repository', 'github')}
-      <div class="about-link-separator"></div>
       ${projectLink(PROJECT_INFO.pwaRepositoryUrl, 'View TrackFlow PWA repository', 'github')}
       <div class="about-link-separator"></div>
       ${projectLink(PROJECT_INFO.linkedinUrl, 'Connect with Shiv on LinkedIn', 'job')}
     </div>
 
-    <div class="about-note"><strong>Data & privacy</strong><p class="muted">Your records are saved locally in this browser or app installation. This build does not include account sign-in or cloud synchronization. Data is separate on each device/browser, and clearing its site data may remove locally stored records.</p></div>
+    <div class="about-note"><strong>Data & privacy</strong><p class="muted">Your records are stored locally on this device. App updates at the same TrackFlow website address keep this local data. An optional linked JSON file can be updated automatically after saved changes. This is a device file, not cloud sync. After reinstalling, reconnect the file if browser permissions or saved file access were cleared.</p></div>
     <div class="about-version muted small">TrackFlow · Personal finance, kept simple</div></div>`, () => {
       $('aboutBack').onclick = openMenuSheet;
     });
@@ -564,8 +909,16 @@ function openMenuSheet() {
   openSheet(`<h3>Settings</h3>
     <div class="muted small">Currency</div><button id="currencyDropdown" class="glass dropdownButton"></button>
     <div class="muted small">Appearance</div><div class="seg" id="themeSeg">${option('dark', 'Dark', state.settings.theme)}${option('light', 'Light', state.settings.theme)}</div>
-    <div class="muted small">Glass effect</div><div class="seg" id="glassSeg">${option('liquid', 'Liquid', state.settings.glass || 'liquid')}${option('light', 'Light (faster)', state.settings.glass || 'liquid')}</div>
+    <div class="muted small">UI style</div><div class="seg" id="glassSeg">${option('liquid', 'Liquid Glass', state.settings.glass || 'light')}${option('light', 'Standard', state.settings.glass || 'light')}</div>
     <div class="muted small">Decimal places</div><div class="seg" id="decimalSeg">${[0, 1, 2, 3].map(n => option(n, n, state.settings.decimals)).join('')}</div>
+    <div class="about-menu-divider"></div>
+    <div class="muted small backup-heading">Local data & backup</div>
+    <p class="backup-copy muted">Your data stays on this device. Connect a JSON backup file to have TrackFlow update it automatically after saved changes.</p>
+    <div id="linkedBackupStatus" class="backup-status muted">No automatic backup file connected yet.</div>
+    <div class="backup-actions"><button id="createLinkedBackup" class="glass backup-action">${icon('download', 17)} Create / link backup file</button><button id="reconnectLinkedBackup" class="glass backup-action">${icon('upload', 17)} Reconnect existing file</button></div>
+    <div class="backup-actions"><button id="exportBackup" class="glass backup-action">${icon('download', 17)} Export backup</button><button id="restoreBackup" class="glass backup-action">${icon('upload', 17)} Restore backup</button></div>
+    <p class="backup-copy muted">After reinstalling, TrackFlow may reconnect automatically if the browser retained file access. Otherwise, tap Reconnect existing file once and select your saved TrackFlow-backup.json.</p>
+    <input id="restoreBackupFile" type="file" accept="application/json,.json" hidden>
     <div class="muted small">Categories</div><button id="categoryDropdown" class="glass dropdownButton"></button>
     <div class="muted small" style="margin-bottom:8px">New custom category</div>
     <input id="categoryName" class="field" placeholder="Category name">
@@ -578,6 +931,17 @@ function openMenuSheet() {
     const drawCategoryButton = () => $('categoryDropdown').innerHTML = dropdownLabel('tag', 'Manage categories', state.categories.length + ' total');
     drawCurrencyButton(); drawCategoryButton();
     $('aboutProjectButton').onclick = openAboutSheet;
+    $('createLinkedBackup').onclick = createLinkedBackupFile;
+    $('reconnectLinkedBackup').onclick = reconnectLinkedBackupFile;
+    setLinkedBackupStatus(linkedBackupStatus);
+    $('exportBackup').onclick = exportLocalBackup;
+    $('restoreBackup').onclick = () => $('restoreBackupFile').click();
+    $('restoreBackupFile').onchange = async event => {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      await restoreLocalBackup(file);
+      event.target.value = '';
+    };
     $('currencyDropdown').onclick = () => openDropdown($('currencyDropdown'), {
       options:CURRENCIES.map(code => ({ id:code, label:`${code} · ${CURRENCY_NAMES[code]}`, icon:'cash' })), selected:[state.settings.currency],
       onChange: ([code]) => { state.settings.currency = code; save(); renderAll(); drawCurrencyButton(); } });
@@ -805,4 +1169,5 @@ const shiftMonth = delta => {
 $('prevMonth').onclick = () => shiftMonth(-1); $('nextMonth').onclick = () => shiftMonth(1);
 $('menuButton').onclick = openMenuSheet;
 
-installLiquidGlassFilter(); renderAll(); setActiveTab(0);
+installLiquidGlassFilter();
+initializeLinkedBackup().catch(error => console.warn('Backup initialization skipped:', error)).finally(() => { renderAll(); setActiveTab(0); });

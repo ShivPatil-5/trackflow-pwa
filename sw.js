@@ -1,11 +1,13 @@
 /* TrackFlow PWA service worker — About layout fix */
-const CACHE_VERSION = 'trackflow-pwa-v4-about-layout';
+const CACHE_VERSION = 'trackflow-pwa-v7-merged-offline-icons';
 const APP_SHELL = [
   './',
   './index.html',
   './styles.css',
   './app.js',
   './manifest.webmanifest',
+  './icons/icon-152.png',
+  './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png'
 ];
