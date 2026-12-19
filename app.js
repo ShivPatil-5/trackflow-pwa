@@ -1234,3 +1234,287 @@ initializeLinkedBackup().catch(error => console.warn('Backup initialization skip
 
   checkForNewDeploy();
 })();
+
+(function setupWalletRename() {
+  function findTrackFlowStateKey() {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || key === 'trackflow_deployed_version') continue;
+      try {
+        const parsed = JSON.parse(localStorage.getItem(key) || 'null');
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          if (Array.isArray(parsed.wallets) || Array.isArray(parsed.accounts)) {
+            return key;
+          }
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  function getAccountList(data) {
+    return data.wallets || data.accounts || [];
+  }
+
+  function getItemName(item) {
+    return String(item.name || item.title || item.label || '').trim();
+  }
+
+  function renameAccountInStorage(oldName, newName) {
+    const cleanOld = String(oldName || '').trim();
+    const cleanNew = String(newName || '').trim();
+    if (!cleanOld) return { ok: false, error: 'Could not find that account.' };
+    if (!cleanNew) return { ok: false, error: 'Please enter a name.' };
+    if (cleanOld === cleanNew) return { ok: true, unchanged: true };
+
+    const stateKey = findTrackFlowStateKey();
+    if (!stateKey) return { ok: false, error: 'Saved app data was not found.' };
+
+    const data = JSON.parse(localStorage.getItem(stateKey));
+    const list = getAccountList(data);
+    const match = list.find(
+      item => item && getItemName(item).toLowerCase() === cleanOld.toLowerCase()
+    );
+    if (!match) return { ok: false, error: 'Account not found in saved data.' };
+
+    const duplicate = list.some(
+      item => item !== match && getItemName(item).toLowerCase() === cleanNew.toLowerCase()
+    );
+    if (duplicate) {
+      return { ok: false, error: `"${cleanNew}" already exists.` };
+    }
+
+    // Keep id, balance, openingBalance, icon, and metadata untouched
+    if ('name' in match) match.name = cleanNew;
+    else if ('title' in match) match.title = cleanNew;
+    else match.label = cleanNew;
+
+    // Update any log entries that stored the bank name as plain text
+    const nameFields = ['wallet', 'walletName', 'account', 'accountName', 'fromWallet', 'toWallet', 'source', 'target'];
+    Object.values(data).forEach(val => {
+      if (!Array.isArray(val) || val === list) return;
+      val.forEach(entry => {
+        if (!entry || typeof entry !== 'object') return;
+        nameFields.forEach(field => {
+          if (entry[field] === cleanOld) entry[field] = cleanNew;
+        });
+      });
+    });
+
+    localStorage.setItem(stateKey, JSON.stringify(data));
+    return { ok: true };
+  }
+
+  function openRenameModal(currentName) {
+    const existing = document.getElementById('tf-rename-sheet-backdrop');
+    if (existing) existing.remove();
+
+    const backdrop = document.createElement('div');
+    backdrop.id = 'tf-rename-sheet-backdrop';
+    Object.assign(backdrop.style, {
+      position: 'fixed',
+      inset: '0',
+      zIndex: '10000',
+      display: 'flex',
+      alignItems: 'flex-end',
+      justifyContent: 'center',
+      padding: '14px',
+      background: 'rgba(0, 0, 0, 0.62)',
+      backdropFilter: 'blur(12px)',
+      WebkitBackdropFilter: 'blur(12px)'
+    });
+
+    const sheet = document.createElement('div');
+    Object.assign(sheet.style, {
+      width: '100%',
+      maxWidth: '460px',
+      padding: '22px 18px 20px',
+      borderRadius: '28px',
+      background: 'linear-gradient(180deg, rgba(36, 38, 44, 0.96), rgba(20, 21, 25, 0.98))',
+      border: '1px solid rgba(255, 255, 255, 0.14)',
+      boxShadow: '0 24px 60px rgba(0, 0, 0, 0.65)',
+      color: '#f5f6f8',
+      fontFamily: 'inherit',
+      boxSizing: 'border-box'
+    });
+
+    const heading = document.createElement('h3');
+    heading.textContent = 'Rename account';
+    Object.assign(heading.style, {
+      margin: '0 0 6px',
+      fontSize: '19px',
+      fontWeight: '700',
+      textAlign: 'center',
+      color: '#ffffff'
+    });
+
+    const sub = document.createElement('p');
+    sub.textContent = `Balance and logs for ${currentName} stay the same.`;
+    Object.assign(sub.style, {
+      margin: '0 0 16px',
+      fontSize: '13.5px',
+      textAlign: 'center',
+      color: 'rgba(255, 255, 255, 0.68)'
+    });
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.value = currentName;
+    input.placeholder = 'Account name';
+    Object.assign(input.style, {
+      width: '100%',
+      boxSizing: 'border-box',
+      padding: '14px 16px',
+      borderRadius: '16px',
+      border: '1px solid rgba(255, 255, 255, 0.14)',
+      background: 'rgba(255, 255, 255, 0.08)',
+      color: '#ffffff',
+      fontSize: '16px',
+      fontFamily: 'inherit',
+      outline: 'none'
+    });
+
+    const errorText = document.createElement('div');
+    Object.assign(errorText.style, {
+      minHeight: '18px',
+      margin: '8px 2px 10px',
+      fontSize: '12.5px',
+      color: '#ff8a8a'
+    });
+
+    const btnRow = document.createElement('div');
+    Object.assign(btnRow.style, {
+      display: 'grid',
+      gridTemplateColumns: '1fr 1fr',
+      gap: '10px'
+    });
+
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.textContent = 'Save name';
+    Object.assign(saveBtn.style, {
+      padding: '13px 16px',
+      borderRadius: '999px',
+      border: 'none',
+      background: '#f2f3f5',
+      color: '#111215',
+      fontSize: '15px',
+      fontWeight: '700',
+      fontFamily: 'inherit',
+      cursor: 'pointer'
+    });
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.textContent = 'Cancel';
+    Object.assign(cancelBtn.style, {
+      padding: '13px 16px',
+      borderRadius: '999px',
+      border: '1px solid rgba(255, 255, 255, 0.14)',
+      background: 'rgba(255, 255, 255, 0.08)',
+      color: '#f2f3f5',
+      fontSize: '15px',
+      fontWeight: '600',
+      fontFamily: 'inherit',
+      cursor: 'pointer'
+    });
+
+    function close() {
+      backdrop.remove();
+    }
+
+    function submit() {
+      const result = renameAccountInStorage(currentName, input.value);
+      if (!result.ok) {
+        errorText.textContent = result.error;
+        input.focus();
+        return;
+      }
+      close();
+      if (!result.unchanged) {
+        window.location.reload();
+      }
+    }
+
+    saveBtn.addEventListener('click', submit);
+    cancelBtn.addEventListener('click', close);
+    backdrop.addEventListener('click', e => {
+      if (e.target === backdrop) close();
+    });
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter') submit();
+      if (e.key === 'Escape') close();
+    });
+
+    btnRow.append(saveBtn, cancelBtn);
+    sheet.append(heading, sub, input, errorText, btnRow);
+    backdrop.append(sheet);
+    document.body.append(backdrop);
+
+    setTimeout(() => {
+      input.focus();
+      input.select();
+    }, 30);
+  }
+
+  function placeRenameNextToRemove() {
+    const removeBtn = Array.from(document.querySelectorAll('button')).find(
+      btn => /remove this account/i.test((btn.textContent || '').trim())
+    );
+    if (!removeBtn || !removeBtn.parentElement) return;
+    if (removeBtn.parentElement.querySelector('.tf-rename-wallet-btn')) return;
+
+    // Read the account title shown at the top of this sheet (e.g. "GPay")
+    const card = removeBtn.closest('section, article, form, dialog, [role="dialog"]') || removeBtn.parentElement.parentElement;
+    const headingEl = card ? card.querySelector('h1, h2, h3, h4, strong') : null;
+    const accountName = headingEl ? headingEl.textContent.trim() : '';
+    if (!accountName) return;
+
+    // Put "Remove this account" and "Rename" side by side inside the same row
+    const row = document.createElement('div');
+    Object.assign(row.style, {
+      display: 'grid',
+      gridTemplateColumns: '1fr 1fr',
+      gap: '10px',
+      width: '100%',
+      marginTop: getComputedStyle(removeBtn).marginTop
+    });
+
+    const renameBtn = document.createElement('button');
+    renameBtn.type = 'button';
+    renameBtn.className = `${removeBtn.className} tf-rename-wallet-btn`.trim();
+    renameBtn.textContent = 'Rename';
+
+    const refStyle = getComputedStyle(removeBtn);
+    Object.assign(renameBtn.style, {
+      width: '100%',
+      margin: '0',
+      padding: refStyle.padding,
+      borderRadius: refStyle.borderRadius,
+      border: refStyle.border,
+      background: refStyle.background,
+      color: refStyle.color,
+      fontSize: refStyle.fontSize,
+      fontWeight: refStyle.fontWeight,
+      fontFamily: refStyle.fontFamily,
+      cursor: 'pointer'
+    });
+
+    removeBtn.style.width = '100%';
+    removeBtn.style.margin = '0';
+
+    renameBtn.addEventListener('click', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      openRenameModal(accountName);
+    });
+
+    removeBtn.parentElement.insertBefore(row, removeBtn);
+    row.append(removeBtn, renameBtn);
+  }
+
+  const observer = new MutationObserver(() => {
+    placeRenameNextToRemove();
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+})();
