@@ -916,7 +916,7 @@ function openMenuSheet() {
     <div class="muted small backup-heading">Local data & backup</div>
     <p class="backup-copy muted">Your data stays on this device. Connect a JSON backup file to have TrackFlow update it automatically after saved changes.</p>
     <div id="linkedBackupStatus" class="backup-status muted">No automatic backup file connected yet.</div>
-    <div class="backup-actions"><button id="createLinkedBackup" class="glass backup-action">${icon('download', 17)} Create / link backup file</button><button id="reconnectLinkedBackup" class="glass backup-action">${icon('upload', 17)} Reconnect existing file</button></div>
+    <div class="backup-actions"><button id="createLinkedBackup" class="glass backup-action">${icon('download', 17)} Auto-save file</button><button id="reconnectLinkedBackup" class="glass backup-action">${icon('upload', 17)} Reconnect existing file</button></div>
     <div class="backup-actions"><button id="exportBackup" class="glass backup-action">${icon('download', 17)} Export backup</button><button id="restoreBackup" class="glass backup-action">${icon('upload', 17)} Restore backup</button></div>
     <p class="backup-copy muted">After reinstalling, TrackFlow may reconnect automatically if the browser retained file access. Otherwise, tap Reconnect existing file once and select your saved TrackFlow-backup.json.</p>
     <input id="restoreBackupFile" type="file" accept="application/json,.json" hidden>
