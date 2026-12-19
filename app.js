@@ -1237,111 +1237,114 @@ initializeLinkedBackup().catch(error => console.warn('Backup initialization skip
 
 (function setupMobileBackButton() {
   const GUARD_KEY = '__trackflowBackGuard';
-  let lastExitPress = 0;
 
-  // Seed one history entry so the first Back press triggers popstate instead of exiting
-  function ensureGuard() {
+  function armGuard() {
     if (!history.state || !history.state[GUARD_KEY]) {
-      history.pushState({ [GUARD_KEY]: true }, '', window.location.href);
+      history.pushState({ [GUARD_KEY]: Date.now() }, '', window.location.href);
     }
   }
 
-  function closeOpenLayer() {
-    // Check common open sheet/overlay containers in TrackFlow
-    const overlayIds = ['composer', 'summary', 'overlay'];
-    for (const id of overlayIds) {
-      const el = document.getElementById(id);
-      if (!el) continue;
-      const style = getComputedStyle(el);
-      const isVisible =
-        !el.hidden &&
-        style.display !== 'none' &&
-        style.visibility !== 'hidden' &&
-        Number(style.opacity || '1') > 0 &&
-        el.getBoundingClientRect().height > 0;
-      if (!isVisible) continue;
+  function isElementShown(el) {
+    if (!el || el.hidden) return false;
+    const style = getComputedStyle(el);
+    if (style.display === 'none' || style.visibility === 'hidden') return false;
+    if (Number(style.opacity || '1') <= 0.01) return false;
+    if (style.pointerEvents === 'none') return false;
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  }
 
-      const closeBtn = el.querySelector(
-        '[data-close], .close, .btn-close, button[aria-label*="close" i], button[aria-label*="back" i]'
-      );
-      if (closeBtn) {
-        closeBtn.click();
-        return true;
+  function closeAllPopupsAndReturnHome() {
+    let closedSomething = false;
+
+    // 1. Trigger any visible close/cancel/dismiss button or Escape shortcut first
+    const closeSelectors = [
+      'dialog[open] button',
+      '[aria-modal="true"] button[aria-label*="close" i]',
+      '[aria-modal="true"] button[aria-label*="back" i]',
+      '[aria-modal="true"] [data-close]',
+      '[aria-modal="true"] .close',
+      '[aria-modal="true"] .btn-close',
+      '#composer [data-close], #composer .close, #composer .btn-close, #composer button[aria-label*="close" i]',
+      '#summary [data-close], #summary .close, #summary .btn-close, #summary button[aria-label*="close" i]',
+      '#overlay [data-close], #overlay .close, #overlay .btn-close, #overlay button[aria-label*="close" i]',
+      '.modal.open [data-close], .modal.show [data-close], .sheet.open [data-close], .drawer.open [data-close]'
+    ];
+
+    for (const selector of closeSelectors) {
+      const btn = Array.from(document.querySelectorAll(selector)).find(isElementShown);
+      if (btn) {
+        btn.click();
+        closedSomething = true;
       }
-      el.click();
-      return true;
     }
-    return false;
-  }
 
-  function returnToHomeTab() {
-    const tabButtons = Array.from(document.querySelectorAll('#tabBar button, #tabBar [role="tab"]'));
-    if (tabButtons.length < 2) return false;
-    const homeBtn = tabButtons[0];
-    const isHomeActive =
-      homeBtn.classList.contains('active') ||
-      homeBtn.classList.contains('is-active') ||
-      homeBtn.getAttribute('aria-selected') === 'true' ||
-      homeBtn.getAttribute('aria-current') === 'page';
-    if (isHomeActive) return false;
-    homeBtn.click();
-    return true;
-  }
+    // Send Escape keydown in case TrackFlow listens for Escape to close sheets/menus
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
+    document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', code: 'Escape', bubbles: true }));
 
-  function showExitHint() {
-    let hint = document.getElementById('tf-exit-hint');
-    if (!hint) {
-      hint = document.createElement('div');
-      hint.id = 'tf-exit-hint';
-      hint.textContent = 'Press back again to exit';
-      Object.assign(hint.style, {
-        position: 'fixed',
-        left: '50%',
-        bottom: '84px',
-        transform: 'translateX(-50%)',
-        padding: '8px 14px',
-        borderRadius: '999px',
-        background: 'rgba(20, 20, 22, 0.92)',
-        color: '#fff',
-        fontSize: '13px',
-        zIndex: '9999',
-        pointerEvents: 'none',
-        transition: 'opacity 0.2s ease'
+    // 2. Directly close any still-visible overlay, sheet, drawer, modal, or dialog
+    const layerSelectors = [
+      '#composer',
+      '#summary',
+      '#overlay',
+      'dialog[open]',
+      '[aria-modal="true"]',
+      '.modal',
+      '.sheet',
+      '.bottom-sheet',
+      '.drawer',
+      '.side-menu',
+      '.backdrop',
+      '.scrim'
+    ];
+    const openClasses = ['open', 'is-open', 'show', 'is-show', 'active', 'is-active', 'visible', 'is-visible'];
+
+    for (const selector of layerSelectors) {
+      document.querySelectorAll(selector).forEach(el => {
+        if (el.id === 'tabBar' || el.id === 'fab' || el.classList.contains('page')) return;
+        if (!isElementShown(el)) return;
+
+        // Click backdrop/overlay directly if it acts as a tap-outside target
+        if (el.id === 'overlay' || el.classList.contains('backdrop') || el.classList.contains('scrim')) {
+          el.click();
+        }
+        if (el.tagName === 'DIALOG' && typeof el.close === 'function') {
+          el.close();
+        }
+        openClasses.forEach(cls => el.classList.remove(cls));
+        el.setAttribute('aria-hidden', 'true');
+        if (isElementShown(el)) {
+          el.innerHTML = '';
+        }
+        closedSomething = true;
       });
-      document.body.appendChild(hint);
     }
-    hint.style.opacity = '1';
-    clearTimeout(hint._timer);
-    hint._timer = setTimeout(() => {
-      hint.style.opacity = '0';
-    }, 1800);
+
+    document.body.classList.remove('modal-open', 'sheet-open', 'drawer-open', 'menu-open', 'no-scroll', 'overflow-hidden');
+    document.documentElement.classList.remove('modal-open', 'no-scroll', 'overflow-hidden');
+    document.body.style.overflow = '';
+
+    // 3. Always return to the main page (first tab in #tabBar)
+    const firstTab = document.querySelector('#tabBar button, #tabBar [role="tab"]');
+    if (firstTab) {
+      firstTab.click();
+    }
+
+    return closedSomething;
   }
 
-  window.addEventListener('popstate', () => {
-    // 1. Close an open sheet/modal first
-    if (closeOpenLayer()) {
-      ensureGuard();
-      return;
-    }
-
-    // 2. Otherwise switch back to the first tab
-    if (returnToHomeTab()) {
-      ensureGuard();
-      return;
-    }
-
-    // 3. Already on the main tab: allow exit on a second Back press within 2 seconds
-    const now = Date.now();
-    if (now - lastExitPress < 2000) {
-      history.back();
-      return;
-    }
-    lastExitPress = now;
-    showExitHint();
-    ensureGuard();
+  // Re-arm on every user interaction so Android Chrome never skips popstate
+  ['pointerdown', 'touchstart', 'click'].forEach(evt => {
+    document.addEventListener(evt, armGuard, { capture: true, passive: true });
   });
 
-  // Modern browsers require a user tap before history.pushState activates popstate reliably
-  ensureGuard();
-  document.addEventListener('pointerdown', ensureGuard, { once: true, passive: true });
+  window.addEventListener('pageshow', armGuard);
+  window.addEventListener('popstate', () => {
+    closeAllPopupsAndReturnHome();
+    // Immediately push the guard back so hitting Back never leaves the app
+    history.pushState({ [GUARD_KEY]: Date.now() }, '', window.location.href);
+  });
+
+  armGuard();
 })();
