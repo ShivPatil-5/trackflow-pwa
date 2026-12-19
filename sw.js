@@ -1,10 +1,10 @@
 /* TrackFlow PWA service worker — About layout fix */
-const CACHE_VERSION = 'trackflow-pwa-v10-icon-refresh-20261218';
+const CACHE_VERSION = 'trackflow-pwa-v12-backup-labels-20261219';
 const APP_SHELL = [
   './',
   './index.html',
   './styles.css?v=trackflow-about-refresh-20261218',
-  './app.js?v=trackflow-about-refresh-20261218',
+  './app.js?v=trackflow-backup-labels-20261219',
   './manifest.webmanifest',
   './icons/icon-152.png?v=20261218',
   './icons/icon-180.png?v=20261218',
