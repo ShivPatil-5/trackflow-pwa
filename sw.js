@@ -1,21 +1,17 @@
-/* TrackFlow PWA service worker — About layout fix */
-const CACHE_VERSION = 'trackflow-pwa-v12-backup-labels-20261219';
-const APP_SHELL = [
+/* TrackFlow PWA service worker — Network-first with offline cache */
+const CACHE_VERSION = 'trackflow-auto-cache';
+const OFFLINE_FALLBACK = [
   './',
   './index.html',
-  './styles.css?v=trackflow-about-refresh-20261218',
-  './app.js?v=trackflow-backup-labels-20261219',
-  './manifest.webmanifest',
-  './icons/icon-152.png?v=20261218',
-  './icons/icon-180.png?v=20261218',
-  './icons/icon-192.png?v=20261218',
-  './icons/icon-512.png?v=20261218'
+  './styles.css',
+  './app.js',
+  './manifest.webmanifest'
 ];
 
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_VERSION)
-      .then(cache => cache.addAll(APP_SHELL))
+      .then(cache => cache.addAll(OFFLINE_FALLBACK))
       .then(() => self.skipWaiting())
   );
 });
@@ -34,33 +30,21 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  const isAppShellFile = request.mode === 'navigate' ||
-    /\/(index\.html|styles\.css|app\.js|manifest\.webmanifest)$/.test(url.pathname);
-
-  if (isAppShellFile) {
-    event.respondWith(
-      fetch(request).then(response => {
-        if (response && response.ok) {
-          const copy = response.clone();
-          caches.open(CACHE_VERSION).then(cache => cache.put(request, copy));
-        }
-        return response;
-      }).catch(() => caches.match(request).then(cached => cached || caches.match('./index.html')))
-    );
+  if (url.pathname.endsWith('/version.json')) {
+    event.respondWith(fetch(request, { cache: 'no-store' }));
     return;
   }
 
-  // Other same-origin assets: cache first, then refresh the cache from network.
   event.respondWith(
-    caches.match(request).then(cached => {
-      const update = fetch(request).then(response => {
+    fetch(request, { cache: 'no-store' })
+      .then(response => {
         if (response && response.ok) {
           const copy = response.clone();
           caches.open(CACHE_VERSION).then(cache => cache.put(request, copy));
         }
         return response;
-      });
-      return cached || update;
-    })
+      })
+      .catch(() => caches.match(request, { ignoreSearch: true })
+        .then(cached => cached || (request.mode === 'navigate' ? caches.match('./index.html') : undefined)))
   );
 });
