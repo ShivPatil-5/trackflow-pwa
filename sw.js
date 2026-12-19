@@ -6,10 +6,10 @@ const APP_SHELL = [
   './styles.css?v=trackflow-about-refresh-20261218',
   './app.js?v=trackflow-about-refresh-20261218',
   './manifest.webmanifest',
-  './icons/icon-152.png?v=2',
-  './icons/icon-180.png?v=2',
-  './icons/icon-192.png?v=2',
-  './icons/icon-512.png?v=2'
+  './icons/icon-152.png',
+  './icons/icon-180.png',
+  './icons/icon-192.png',
+  './icons/icon-512.png'
 ];
 
 self.addEventListener('install', event => {
