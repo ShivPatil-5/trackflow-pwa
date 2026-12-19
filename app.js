@@ -176,7 +176,7 @@ function setLinkedBackupStatus(status, message) {
     connected: 'Automatic backup connected. TrackFlow updates this file whenever you save a change.',
     'permission-needed': 'Backup file remembered. Tap Reconnect to allow access again.',
     'not-connected': 'No automatic backup file connected yet.',
-    unsupported: 'Automatic file linking is not supported here. Use Export backup instead.',
+    unsupported: 'Automatic file linking is not supported here. Use Download data instead.',
     error: 'Automatic backup could not be updated. Reconnect the file or export a backup.'
   }[status] || 'Backup status unavailable.');
 }
@@ -243,7 +243,7 @@ function queueLinkedBackupWrite(serializedState) {
 async function createLinkedBackupFile() {
   if (typeof window.showSaveFilePicker !== 'function') {
     setLinkedBackupStatus('unsupported');
-    alert('Your browser does not support linking a backup file. Use Export backup to save a JSON copy.');
+    alert('Your browser does not support linking a backup file. Use Download data to save a JSON copy.');
     return;
   }
   try {
@@ -303,7 +303,7 @@ async function reconnectLinkedBackupFile() {
     // their backup file again. The browser intentionally requires this gesture.
     if (typeof window.showOpenFilePicker !== 'function') {
       setLinkedBackupStatus('unsupported');
-      alert('Your browser does not support linking a backup file. Use Restore backup to select a JSON copy.');
+      alert('Your browser does not support linking a backup file. Use Import data to select a JSON copy.');
       return;
     }
     const [pickedHandle] = await window.showOpenFilePicker({
@@ -916,9 +916,9 @@ function openMenuSheet() {
     <div class="muted small backup-heading">Local data & backup</div>
     <p class="backup-copy muted">Your data stays on this device. Connect a JSON backup file to have TrackFlow update it automatically after saved changes.</p>
     <div id="linkedBackupStatus" class="backup-status muted">No automatic backup file connected yet.</div>
-    <div class="backup-actions"><button id="createLinkedBackup" class="glass backup-action">${icon('download', 17)} Auto-save file</button><button id="reconnectLinkedBackup" class="glass backup-action">${icon('upload', 17)} Reconnect existing file</button></div>
-    <div class="backup-actions"><button id="exportBackup" class="glass backup-action">${icon('download', 17)} Export backup</button><button id="restoreBackup" class="glass backup-action">${icon('upload', 17)} Restore backup</button></div>
-    <p class="backup-copy muted">After reinstalling, TrackFlow may reconnect automatically if the browser retained file access. Otherwise, tap Reconnect existing file once and select your saved TrackFlow-backup.json.</p>
+    <div class="backup-actions"><button id="createLinkedBackup" class="glass backup-action">${icon('download', 17)} Auto-save file</button><button id="reconnectLinkedBackup" class="glass backup-action">${icon('upload', 17)} Relink file</button></div>
+    <div class="backup-actions"><button id="exportBackup" class="glass backup-action">${icon('download', 17)} Download data</button><button id="restoreBackup" class="glass backup-action">${icon('upload', 17)} Import data</button></div>
+    <p class="backup-copy muted">After reinstalling, TrackFlow may reconnect automatically if the browser retained file access. Otherwise, tap Relink file once and select your saved TrackFlow-backup.json.</p>
     <input id="restoreBackupFile" type="file" accept="application/json,.json" hidden>
     <div class="muted small">Categories</div><button id="categoryDropdown" class="glass dropdownButton"></button>
     <div class="muted small" style="margin-bottom:8px">New custom category</div>
