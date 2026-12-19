@@ -1234,3 +1234,114 @@ initializeLinkedBackup().catch(error => console.warn('Backup initialization skip
 
   checkForNewDeploy();
 })();
+
+(function setupMobileBackButton() {
+  const GUARD_KEY = '__trackflowBackGuard';
+  let lastExitPress = 0;
+
+  // Seed one history entry so the first Back press triggers popstate instead of exiting
+  function ensureGuard() {
+    if (!history.state || !history.state[GUARD_KEY]) {
+      history.pushState({ [GUARD_KEY]: true }, '', window.location.href);
+    }
+  }
+
+  function closeOpenLayer() {
+    // Check common open sheet/overlay containers in TrackFlow
+    const overlayIds = ['composer', 'summary', 'overlay'];
+    for (const id of overlayIds) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      const style = getComputedStyle(el);
+      const isVisible =
+        !el.hidden &&
+        style.display !== 'none' &&
+        style.visibility !== 'hidden' &&
+        Number(style.opacity || '1') > 0 &&
+        el.getBoundingClientRect().height > 0;
+      if (!isVisible) continue;
+
+      const closeBtn = el.querySelector(
+        '[data-close], .close, .btn-close, button[aria-label*="close" i], button[aria-label*="back" i]'
+      );
+      if (closeBtn) {
+        closeBtn.click();
+        return true;
+      }
+      el.click();
+      return true;
+    }
+    return false;
+  }
+
+  function returnToHomeTab() {
+    const tabButtons = Array.from(document.querySelectorAll('#tabBar button, #tabBar [role="tab"]'));
+    if (tabButtons.length < 2) return false;
+    const homeBtn = tabButtons[0];
+    const isHomeActive =
+      homeBtn.classList.contains('active') ||
+      homeBtn.classList.contains('is-active') ||
+      homeBtn.getAttribute('aria-selected') === 'true' ||
+      homeBtn.getAttribute('aria-current') === 'page';
+    if (isHomeActive) return false;
+    homeBtn.click();
+    return true;
+  }
+
+  function showExitHint() {
+    let hint = document.getElementById('tf-exit-hint');
+    if (!hint) {
+      hint = document.createElement('div');
+      hint.id = 'tf-exit-hint';
+      hint.textContent = 'Press back again to exit';
+      Object.assign(hint.style, {
+        position: 'fixed',
+        left: '50%',
+        bottom: '84px',
+        transform: 'translateX(-50%)',
+        padding: '8px 14px',
+        borderRadius: '999px',
+        background: 'rgba(20, 20, 22, 0.92)',
+        color: '#fff',
+        fontSize: '13px',
+        zIndex: '9999',
+        pointerEvents: 'none',
+        transition: 'opacity 0.2s ease'
+      });
+      document.body.appendChild(hint);
+    }
+    hint.style.opacity = '1';
+    clearTimeout(hint._timer);
+    hint._timer = setTimeout(() => {
+      hint.style.opacity = '0';
+    }, 1800);
+  }
+
+  window.addEventListener('popstate', () => {
+    // 1. Close an open sheet/modal first
+    if (closeOpenLayer()) {
+      ensureGuard();
+      return;
+    }
+
+    // 2. Otherwise switch back to the first tab
+    if (returnToHomeTab()) {
+      ensureGuard();
+      return;
+    }
+
+    // 3. Already on the main tab: allow exit on a second Back press within 2 seconds
+    const now = Date.now();
+    if (now - lastExitPress < 2000) {
+      history.back();
+      return;
+    }
+    lastExitPress = now;
+    showExitHint();
+    ensureGuard();
+  });
+
+  // Modern browsers require a user tap before history.pushState activates popstate reliably
+  ensureGuard();
+  document.addEventListener('pointerdown', ensureGuard, { once: true, passive: true });
+})();
