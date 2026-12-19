@@ -1180,3 +1180,57 @@ $('menuButton').onclick = openMenuSheet;
 
 installLiquidGlassFilter();
 initializeLinkedBackup().catch(error => console.warn('Backup initialization skipped:', error)).finally(() => { renderAll(); setActiveTab(0); });
+
+
+(function setupAutoUpdate() {
+  const VERSION_KEY = 'trackflow_deployed_version';
+
+  async function checkForNewDeploy() {
+    if (!navigator.onLine) return;
+    try {
+      const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      const latest = String(data.version || '').trim();
+      if (!latest) return;
+
+      const current = localStorage.getItem(VERSION_KEY);
+      if (!current) {
+        localStorage.setItem(VERSION_KEY, latest);
+        return;
+      }
+
+      if (current !== latest) {
+        localStorage.setItem(VERSION_KEY, latest);
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map(key => caches.delete(key)));
+        }
+        window.location.reload();
+      }
+    } catch (_) {
+      // Offline or GitHub Pages still rebuilding; retry on next open
+    }
+  }
+
+  if ('serviceWorker' in navigator) {
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (reloading) return;
+      reloading = true;
+      window.location.reload();
+    });
+
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
+      reg.update();
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          reg.update();
+          checkForNewDeploy();
+        }
+      });
+    });
+  }
+
+  checkForNewDeploy();
+})();
