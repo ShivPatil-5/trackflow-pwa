@@ -47,17 +47,6 @@
   <div id="composer"></div>
   <div id="summary"></div>
   <div id="overlay"></div>
-  <script src="./app.js?v=trackflow-backup-labels-20261219"></script>
-  <script>
-    // Service workers require HTTPS or localhost. The app remains usable in
-    // Capacitor/native WebViews where service-worker support may vary.
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(error => {
-          console.warn('TrackFlow offline cache could not be registered:', error);
-        });
-      });
-    }
-  </script>
+  <script src="./app.js"></script>
 </body>
 </html>
