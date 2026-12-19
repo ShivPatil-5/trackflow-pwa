@@ -444,7 +444,7 @@ function renderRecords() {
   const logs = logsInViewedMonth(), income = sumLogs(logs, 'income'), expense = sumLogs(logs, 'expense');
   $('pageRecords').innerHTML = `
     <div class="glass hero">
-      <div class="muted">Remaining this month.</div>
+      <div class="muted">Remaining this month</div>
       <div class="bigNumber" style="font-size:${bigNumberSize(formatMoney(income - expense))}px" data-count="${income - expense}"></div>
       <div class="muted flowRow"><span>Income</span><b class="num income" data-count="${income}"></b></div>
       <div class="muted flowRow"><span>Expense</span><b class="num expense" data-count="${expense}"></b></div>
