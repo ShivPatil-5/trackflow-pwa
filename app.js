@@ -1419,12 +1419,133 @@ initializeLinkedBackup().catch(error => console.warn('Backup initialization skip
     return { ok: true };
   }
 
-  function openRenameModal(currentName) {
-    const existing = document.getElementById('tf-rename-sheet-backdrop');
+  (function setupWalletRename() {
+  function findTrackFlowStateKey() {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || key === 'trackflow_deployed_version') continue;
+      try {
+        const parsed = JSON.parse(localStorage.getItem(key) || 'null');
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          if (Array.isArray(parsed.wallets) || Array.isArray(parsed.accounts)) {
+            return key;
+          }
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  function getAccountList(data) {
+    return data.wallets || data.accounts || [];
+  }
+
+  function getItemName(item) {
+    return String(item.name || item.title || item.label || '').trim();
+  }
+
+  function findAccountInData(data, accountName) {
+    const clean = String(accountName || '').trim().toLowerCase();
+    return getAccountList(data).find(
+      item => item && getItemName(item).toLowerCase() === clean
+    ) || null;
+  }
+
+  function getNumericBalance(item) {
+    if (!item || typeof item !== 'object') return 0;
+    const balanceKeys = ['balance', 'currentBalance', 'amount', 'openingBalance', 'initialBalance'];
+    for (const key of balanceKeys) {
+      if (typeof item[key] === 'number' && Number.isFinite(item[key])) {
+        return item[key];
+      }
+      if (typeof item[key] === 'string' && item[key].trim() !== '' && Number.isFinite(Number(item[key]))) {
+        return Number(item[key]);
+      }
+    }
+    return 0;
+  }
+
+  function renameAccountInStorage(oldName, newName) {
+    const cleanOld = String(oldName || '').trim();
+    const cleanNew = String(newName || '').trim();
+    if (!cleanOld) return { ok: false, error: 'Could not find that account.' };
+    if (!cleanNew) return { ok: false, error: 'Please enter a name.' };
+    if (cleanOld === cleanNew) return { ok: true, unchanged: true };
+
+    const stateKey = findTrackFlowStateKey();
+    if (!stateKey) return { ok: false, error: 'Saved app data was not found.' };
+
+    const data = JSON.parse(localStorage.getItem(stateKey));
+    const list = getAccountList(data);
+    const match = findAccountInData(data, cleanOld);
+    if (!match) return { ok: false, error: 'Account not found in saved data.' };
+
+    const duplicate = list.some(
+      item => item !== match && getItemName(item).toLowerCase() === cleanNew.toLowerCase()
+    );
+    if (duplicate) {
+      return { ok: false, error: `"${cleanNew}" already exists.` };
+    }
+
+    if ('name' in match) match.name = cleanNew;
+    else if ('title' in match) match.title = cleanNew;
+    else match.label = cleanNew;
+
+    const nameFields = ['wallet', 'walletName', 'account', 'accountName', 'fromWallet', 'toWallet', 'source', 'target'];
+    Object.values(data).forEach(val => {
+      if (!Array.isArray(val) || val === list) return;
+      val.forEach(entry => {
+        if (!entry || typeof entry !== 'object') return;
+        nameFields.forEach(field => {
+          if (entry[field] === cleanOld) entry[field] = cleanNew;
+        });
+      });
+    });
+
+    localStorage.setItem(stateKey, JSON.stringify(data));
+    return { ok: true };
+  }
+
+  function setInitialBalanceInStorage(accountName, rawValue) {
+    const cleaned = String(rawValue ?? '').replace(/,/g, '').trim();
+    if (cleaned === '' || !Number.isFinite(Number(cleaned))) {
+      return { ok: false, error: 'Please enter a valid number.' };
+    }
+    const nextValue = Number(cleaned);
+    if (nextValue < 0) {
+      return { ok: false, error: 'Initial balance cannot be negative.' };
+    }
+
+    const stateKey = findTrackFlowStateKey();
+    if (!stateKey) return { ok: false, error: 'Saved app data was not found.' };
+
+    const data = JSON.parse(localStorage.getItem(stateKey));
+    const match = findAccountInData(data, accountName);
+    if (!match) return { ok: false, error: 'Account not found in saved data.' };
+
+    // Keep balance and any opening/initial balance field in sync while preserving logs
+    if ('initialBalance' in match) match.initialBalance = nextValue;
+    if ('openingBalance' in match) match.openingBalance = nextValue;
+    if ('balance' in match) {
+      match.balance = nextValue;
+    } else if ('currentBalance' in match) {
+      match.currentBalance = nextValue;
+    } else if ('amount' in match) {
+      match.amount = nextValue;
+    } else {
+      match.balance = nextValue;
+    }
+
+    localStorage.setItem(stateKey, JSON.stringify(data));
+    return { ok: true };
+  }
+
+  function openGlassSheet({ title, subtitle, inputType, inputMode, initialValue, placeholder, saveLabel, onSubmit }) {
+    const existing = document.getElementById('tf-wallet-action-backdrop');
     if (existing) existing.remove();
 
     const backdrop = document.createElement('div');
-    backdrop.id = 'tf-rename-sheet-backdrop';
+    backdrop.id = 'tf-wallet-action-backdrop';
     Object.assign(backdrop.style, {
       position: 'fixed',
       inset: '0',
@@ -1433,9 +1554,10 @@ initializeLinkedBackup().catch(error => console.warn('Backup initialization skip
       alignItems: 'flex-end',
       justifyContent: 'center',
       padding: '14px',
-      background: 'rgba(0, 0, 0, 0.62)',
-      backdropFilter: 'blur(12px)',
-      WebkitBackdropFilter: 'blur(12px)'
+      background: 'rgba(0, 0, 0, 0)',
+      backdropFilter: 'blur(0px)',
+      WebkitBackdropFilter: 'blur(0px)',
+      transition: 'background 240ms cubic-bezier(0.22, 1, 0.36, 1), backdrop-filter 240ms cubic-bezier(0.22, 1, 0.36, 1), -webkit-backdrop-filter 240ms cubic-bezier(0.22, 1, 0.36, 1)'
     });
 
     const sheet = document.createElement('div');
@@ -1449,11 +1571,14 @@ initializeLinkedBackup().catch(error => console.warn('Backup initialization skip
       boxShadow: '0 24px 60px rgba(0, 0, 0, 0.65)',
       color: '#f5f6f8',
       fontFamily: 'inherit',
-      boxSizing: 'border-box'
+      boxSizing: 'border-box',
+      transform: 'translateY(36px) scale(0.98)',
+      opacity: '0',
+      transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease'
     });
 
     const heading = document.createElement('h3');
-    heading.textContent = 'Rename account';
+    heading.textContent = title;
     Object.assign(heading.style, {
       margin: '0 0 6px',
       fontSize: '19px',
@@ -1463,7 +1588,7 @@ initializeLinkedBackup().catch(error => console.warn('Backup initialization skip
     });
 
     const sub = document.createElement('p');
-    sub.textContent = `Balance and logs for ${currentName} stay the same.`;
+    sub.textContent = subtitle;
     Object.assign(sub.style, {
       margin: '0 0 16px',
       fontSize: '13.5px',
@@ -1472,9 +1597,11 @@ initializeLinkedBackup().catch(error => console.warn('Backup initialization skip
     });
 
     const input = document.createElement('input');
-    input.type = 'text';
-    input.value = currentName;
-    input.placeholder = 'Account name';
+    input.type = inputType;
+    if (inputMode) input.inputMode = inputMode;
+    if (inputType === 'number') input.step = 'any';
+    input.value = initialValue;
+    input.placeholder = placeholder;
     Object.assign(input.style, {
       width: '100%',
       boxSizing: 'border-box',
@@ -1505,7 +1632,7 @@ initializeLinkedBackup().catch(error => console.warn('Backup initialization skip
 
     const saveBtn = document.createElement('button');
     saveBtn.type = 'button';
-    saveBtn.textContent = 'Save name';
+    saveBtn.textContent = saveLabel;
     Object.assign(saveBtn.style, {
       padding: '13px 16px',
       borderRadius: '999px',
@@ -1533,25 +1660,37 @@ initializeLinkedBackup().catch(error => console.warn('Backup initialization skip
       cursor: 'pointer'
     });
 
-    function close() {
-      backdrop.remove();
+    let closing = false;
+    function close(afterClose) {
+      if (closing) return;
+      closing = true;
+      backdrop.style.background = 'rgba(0, 0, 0, 0)';
+      backdrop.style.backdropFilter = 'blur(0px)';
+      backdrop.style.webkitBackdropFilter = 'blur(0px)';
+      sheet.style.transform = 'translateY(36px) scale(0.98)';
+      sheet.style.opacity = '0';
+      setTimeout(() => {
+        backdrop.remove();
+        if (typeof afterClose === 'function') afterClose();
+      }, 240);
     }
 
     function submit() {
-      const result = renameAccountInStorage(currentName, input.value);
+      const result = onSubmit(input.value);
       if (!result.ok) {
         errorText.textContent = result.error;
         input.focus();
         return;
       }
-      close();
-      if (!result.unchanged) {
-        window.location.reload();
-      }
+      close(() => {
+        if (!result.unchanged) {
+          window.location.reload();
+        }
+      });
     }
 
     saveBtn.addEventListener('click', submit);
-    cancelBtn.addEventListener('click', close);
+    cancelBtn.addEventListener('click', () => close());
     backdrop.addEventListener('click', e => {
       if (e.target === backdrop) close();
     });
@@ -1565,70 +1704,16 @@ initializeLinkedBackup().catch(error => console.warn('Backup initialization skip
     backdrop.append(sheet);
     document.body.append(backdrop);
 
-    setTimeout(() => {
+    requestAnimationFrame(() => {
+      backdrop.style.background = 'rgba(0, 0, 0, 0.62)';
+      backdrop.style.backdropFilter = 'blur(12px)';
+      backdrop.style.webkitBackdropFilter = 'blur(12px)';
+      sheet.style.transform = 'translateY(0) scale(1)';
+      sheet.style.opacity = '1';
       input.focus();
       input.select();
-    }, 30);
+    });
   }
 
-  function placeRenameNextToRemove() {
-    const removeBtn = Array.from(document.querySelectorAll('button')).find(
-      btn => /remove this account/i.test((btn.textContent || '').trim())
-    );
-    if (!removeBtn || !removeBtn.parentElement) return;
-    if (removeBtn.parentElement.querySelector('.tf-rename-wallet-btn')) return;
-
-    // Read the account title shown at the top of this sheet (e.g. "GPay")
-    const card = removeBtn.closest('section, article, form, dialog, [role="dialog"]') || removeBtn.parentElement.parentElement;
-    const headingEl = card ? card.querySelector('h1, h2, h3, h4, strong') : null;
-    const accountName = headingEl ? headingEl.textContent.trim() : '';
-    if (!accountName) return;
-
-    // Put "Remove this account" and "Rename" side by side inside the same row
-    const row = document.createElement('div');
-    Object.assign(row.style, {
-      display: 'grid',
-      gridTemplateColumns: '1fr 1fr',
-      gap: '10px',
-      width: '100%',
-      marginTop: getComputedStyle(removeBtn).marginTop
-    });
-
-    const renameBtn = document.createElement('button');
-    renameBtn.type = 'button';
-    renameBtn.className = `${removeBtn.className} tf-rename-wallet-btn`.trim();
-    renameBtn.textContent = 'Rename';
-
-    const refStyle = getComputedStyle(removeBtn);
-    Object.assign(renameBtn.style, {
-      width: '100%',
-      margin: '0',
-      padding: refStyle.padding,
-      borderRadius: refStyle.borderRadius,
-      border: refStyle.border,
-      background: refStyle.background,
-      color: refStyle.color,
-      fontSize: refStyle.fontSize,
-      fontWeight: refStyle.fontWeight,
-      fontFamily: refStyle.fontFamily,
-      cursor: 'pointer'
-    });
-
-    removeBtn.style.width = '100%';
-    removeBtn.style.margin = '0';
-
-    renameBtn.addEventListener('click', event => {
-      event.preventDefault();
-      event.stopPropagation();
-      openRenameModal(accountName);
-    });
-
-    removeBtn.parentElement.insertBefore(row, removeBtn);
-    row.append(removeBtn, renameBtn);
-  }
-
-  const observer = new MutationObserver(() => {
-    placeRenameNextToRemove();
-  });
-  observer.observe(document.body, { childList: true, subtree: true });
-})();
+  function openRenameModal(currentName) {
+    openGlassSheet({
