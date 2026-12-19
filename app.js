@@ -1348,3 +1348,146 @@ initializeLinkedBackup().catch(error => console.warn('Backup initialization skip
 
   armGuard();
 })();
+
+(function setupWalletRename() {
+  function findTrackFlowStateKey() {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || key === 'trackflow_deployed_version') continue;
+      try {
+        const parsed = JSON.parse(localStorage.getItem(key) || 'null');
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          const hasWallets = Array.isArray(parsed.wallets) || Array.isArray(parsed.accounts);
+          if (hasWallets) return key;
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  function renameAccountInStorage(oldName, newName) {
+    const cleanOld = String(oldName || '').trim();
+    const cleanNew = String(newName || '').trim();
+    if (!cleanOld || !cleanNew || cleanOld === cleanNew) return false;
+
+    const stateKey = findTrackFlowStateKey();
+    if (!stateKey) return false;
+
+    const data = JSON.parse(localStorage.getItem(stateKey));
+    const list = data.wallets || data.accounts || [];
+    const match = list.find(
+      item => item && String(item.name || item.title || item.label || '').trim() === cleanOld
+    );
+    if (!match) return false;
+
+    // Duplicate name check (case-insensitive)
+    const duplicate = list.some(
+      item =>
+        item !== match &&
+        String(item.name || item.title || item.label || '').trim().toLowerCase() === cleanNew.toLowerCase()
+    );
+    if (duplicate) {
+      alert(`An account named "${cleanNew}" already exists.`);
+      return false;
+    }
+
+    // Keep item.id, balance, openingBalance, and metadata untouched
+    if ('name' in match) match.name = cleanNew;
+    else if ('title' in match) match.title = cleanNew;
+    else match.label = cleanNew;
+
+    // Update logs/records only if they stored the wallet name as text instead of an ID
+    const logs = data.records || data.transactions || data.entries || data.logs || [];
+    const nameFields = ['wallet', 'walletName', 'account', 'accountName', 'fromWallet', 'toWallet'];
+    logs.forEach(entry => {
+      if (!entry || typeof entry !== 'object') return;
+      nameFields.forEach(field => {
+        if (entry[field] === cleanOld) {
+          entry[field] = cleanNew;
+        }
+      });
+    });
+
+    localStorage.setItem(stateKey, JSON.stringify(data));
+    return true;
+  }
+
+  function injectRenameButton(container, accountName) {
+    if (!container || !accountName || container.querySelector('.tf-rename-wallet-btn')) return;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'tf-rename-wallet-btn';
+    btn.textContent = 'Rename';
+    Object.assign(btn.style, {
+      marginLeft: '8px',
+      padding: '6px 12px',
+      borderRadius: '999px',
+      border: '1px solid rgba(255, 255, 255, 0.25)',
+      background: 'rgba(255, 255, 255, 0.08)',
+      color: 'inherit',
+      fontSize: '12px',
+      fontWeight: '600',
+      cursor: 'pointer'
+    });
+
+    btn.addEventListener('click', event => {
+      event.stopPropagation();
+      const updated = prompt('Enter new bank / account name:', accountName);
+      if (updated === null) return;
+      const trimmed = updated.trim();
+      if (!trimmed || trimmed === accountName) return;
+
+      if (renameAccountInStorage(accountName, trimmed)) {
+        window.location.reload();
+      }
+    });
+
+    const actionRow = container.querySelector('.actions, .sheet-actions, footer') || container;
+    actionRow.appendChild(btn);
+  }
+
+  function extractAccountName(el) {
+    const stateKey = findTrackFlowStateKey();
+    if (!stateKey) return null;
+    try {
+      const data = JSON.parse(localStorage.getItem(stateKey));
+      const list = data.wallets || data.accounts || [];
+      const text = (el.textContent || '').trim();
+      const found = list.find(item => {
+        const name = String(item.name || item.title || item.label || '').trim();
+        return name && text.includes(name);
+      });
+      return found ? String(found.name || found.title || found.label).trim() : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // Watch for a bank account sheet/popup opening when a user taps a wallet card
+  document.addEventListener('click', event => {
+    const inWallets = event.target.closest('#pageWallets');
+    if (!inWallets) return;
+
+    setTimeout(() => {
+      const popupContainers = ['composer', 'summary', 'overlay']
+        .map(id => document.getElementById(id))
+        .filter(el => el && el.getBoundingClientRect().height > 0);
+
+      for (const popup of popupContainers) {
+        const name = extractAccountName(popup);
+        if (name) {
+          injectRenameButton(popup, name);
+          return;
+        }
+      }
+
+      // Fallback if tapping a wallet expands details inline inside #pageWallets
+      const card = event.target.closest('article, li, .wallet-card, .account-card, [data-wallet-id], [data-id]');
+      if (card) {
+        const name = extractAccountName(card);
+        if (name) injectRenameButton(card, name);
+      }
+    }, 60);
+  });
+})();
