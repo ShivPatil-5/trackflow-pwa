@@ -1632,3 +1632,109 @@ initializeLinkedBackup().catch(error => console.warn('Backup initialization skip
 
   armGuard();
 })();
+
+(function setupRecordCategoryFirst() {
+  function getKnownCategories() {
+    const names = new Set();
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || key === 'trackflow_deployed_version') continue;
+      try {
+        const parsed = JSON.parse(localStorage.getItem(key) || 'null');
+        if (!parsed || typeof parsed !== 'object') continue;
+
+        const lists = [
+          parsed.categories,
+          parsed.customCategories,
+          parsed.expenseCategories,
+          parsed.incomeCategories
+        ];
+        lists.forEach(list => {
+          if (!Array.isArray(list)) return;
+          list.forEach(item => {
+            const label = typeof item === 'string'
+              ? item
+              : (item && (item.name || item.title || item.label));
+            if (label && String(label).trim()) {
+              names.add(String(label).trim().toLowerCase());
+            }
+          });
+        });
+
+        const logs = parsed.records || parsed.transactions || parsed.entries || parsed.logs;
+        if (Array.isArray(logs)) {
+          logs.forEach(entry => {
+            if (!entry || typeof entry !== 'object') return;
+            const cat = entry.category || entry.categoryName || entry.cat;
+            if (cat && String(cat).trim()) {
+              names.add(String(cat).trim().toLowerCase());
+            }
+          });
+        }
+      } catch (_) {}
+    }
+    return names;
+  }
+
+  function swapTitleAndSubtitle(container, knownCategories) {
+    if (!container || container.dataset.tfCatSwapped === '1') return;
+
+    // Pick direct leaf text elements inside the row's label block (ignoring amounts/dates)
+    const leafEls = Array.from(container.children).filter(el => {
+      if (el.children.length > 0) return false;
+      const text = (el.textContent || '').trim();
+      if (!text) return false;
+      if (/^[+\-−]?\s*[₹$€£]?\s*[\d,]+(\.\d+)?$/.test(text)) return false;
+      return true;
+    });
+
+    if (leafEls.length < 2) return;
+
+    const topEl = leafEls[0];
+    const bottomEl = leafEls[1];
+    const topText = topEl.textContent.trim();
+    const bottomText = bottomEl.textContent.trim();
+
+    // If the top text is already a known category (or identical), skip swapping
+    const topIsCategory = knownCategories.has(topText.toLowerCase());
+    const bottomSegment = bottomText.split(/\s*[•·|—-]\s*/)[0].trim();
+    const bottomIsCategory =
+      knownCategories.has(bottomText.toLowerCase()) ||
+      knownCategories.has(bottomSegment.toLowerCase());
+
+    if (topIsCategory && !bottomIsCategory) {
+      container.dataset.tfCatSwapped = '1';
+      return;
+    }
+
+    // Put category on top (bold) and description underneath (smaller/muted)
+    const extraMeta = bottomText.includes(bottomSegment)
+      ? bottomText.slice(bottomSegment.length).trim()
+      : '';
+
+    topEl.textContent = bottomSegment || bottomText;
+    bottomEl.textContent = extraMeta ? `${topText} ${extraMeta}` : topText;
+    container.dataset.tfCatSwapped = '1';
+  }
+
+  function updateRecordsList() {
+    const page = document.getElementById('pageRecords');
+    if (!page) return;
+    const knownCategories = getKnownCategories();
+
+    page.querySelectorAll('div').forEach(el => {
+      if (el.children.length === 2 || el.children.length === 3) {
+        swapTitleAndSubtitle(el, knownCategories);
+      }
+    });
+  }
+
+  const page = document.getElementById('pageRecords');
+  if (page) {
+    const observer = new MutationObserver(() => updateRecordsList());
+    observer.observe(page, { childList: true, subtree: true });
+    updateRecordsList();
+  } else {
+    document.addEventListener('DOMContentLoaded', updateRecordsList);
+  }
+})();
