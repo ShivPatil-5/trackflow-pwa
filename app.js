@@ -1518,3 +1518,117 @@ initializeLinkedBackup().catch(error => console.warn('Backup initialization skip
   });
   observer.observe(document.body, { childList: true, subtree: true });
 })();
+
+(function setupMobileBackButton() {
+  const GUARD_KEY = '__trackflowBackGuard';
+
+  function armGuard() {
+    if (!history.state || !history.state[GUARD_KEY]) {
+      history.pushState({ [GUARD_KEY]: Date.now() }, '', window.location.href);
+    }
+  }
+
+  function isElementShown(el) {
+    if (!el || el.hidden) return false;
+    const style = getComputedStyle(el);
+    if (style.display === 'none' || style.visibility === 'hidden') return false;
+    if (Number(style.opacity || '1') <= 0.01) return false;
+    if (style.pointerEvents === 'none') return false;
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  }
+
+  function closeAllPopupsAndReturnHome() {
+    let closedSomething = false;
+
+    // 1. Trigger any visible close/cancel/dismiss button or Escape shortcut first
+    const closeSelectors = [
+      'dialog[open] button',
+      '[aria-modal="true"] button[aria-label*="close" i]',
+      '[aria-modal="true"] button[aria-label*="back" i]',
+      '[aria-modal="true"] [data-close]',
+      '[aria-modal="true"] .close',
+      '[aria-modal="true"] .btn-close',
+      '#composer [data-close], #composer .close, #composer .btn-close, #composer button[aria-label*="close" i]',
+      '#summary [data-close], #summary .close, #summary .btn-close, #summary button[aria-label*="close" i]',
+      '#overlay [data-close], #overlay .close, #overlay .btn-close, #overlay button[aria-label*="close" i]',
+      '.modal.open [data-close], .modal.show [data-close], .sheet.open [data-close], .drawer.open [data-close]'
+    ];
+
+    for (const selector of closeSelectors) {
+      const btn = Array.from(document.querySelectorAll(selector)).find(isElementShown);
+      if (btn) {
+        btn.click();
+        closedSomething = true;
+      }
+    }
+
+    // Send Escape keydown in case TrackFlow listens for Escape to close sheets/menus
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
+    document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', code: 'Escape', bubbles: true }));
+
+    // 2. Directly close any still-visible overlay, sheet, drawer, modal, or dialog
+    const layerSelectors = [
+      '#composer',
+      '#summary',
+      '#overlay',
+      'dialog[open]',
+      '[aria-modal="true"]',
+      '.modal',
+      '.sheet',
+      '.bottom-sheet',
+      '.drawer',
+      '.side-menu',
+      '.backdrop',
+      '.scrim'
+    ];
+    const openClasses = ['open', 'is-open', 'show', 'is-show', 'active', 'is-active', 'visible', 'is-visible'];
+
+    for (const selector of layerSelectors) {
+      document.querySelectorAll(selector).forEach(el => {
+        if (el.id === 'tabBar' || el.id === 'fab' || el.classList.contains('page')) return;
+        if (!isElementShown(el)) return;
+
+        // Click backdrop/overlay directly if it acts as a tap-outside target
+        if (el.id === 'overlay' || el.classList.contains('backdrop') || el.classList.contains('scrim')) {
+          el.click();
+        }
+        if (el.tagName === 'DIALOG' && typeof el.close === 'function') {
+          el.close();
+        }
+        openClasses.forEach(cls => el.classList.remove(cls));
+        el.setAttribute('aria-hidden', 'true');
+        if (isElementShown(el)) {
+          el.innerHTML = '';
+        }
+        closedSomething = true;
+      });
+    }
+
+    document.body.classList.remove('modal-open', 'sheet-open', 'drawer-open', 'menu-open', 'no-scroll', 'overflow-hidden');
+    document.documentElement.classList.remove('modal-open', 'no-scroll', 'overflow-hidden');
+    document.body.style.overflow = '';
+
+    // 3. Always return to the main page (first tab in #tabBar)
+    const firstTab = document.querySelector('#tabBar button, #tabBar [role="tab"]');
+    if (firstTab) {
+      firstTab.click();
+    }
+
+    return closedSomething;
+  }
+
+  // Re-arm on every user interaction so Android Chrome never skips popstate
+  ['pointerdown', 'touchstart', 'click'].forEach(evt => {
+    document.addEventListener(evt, armGuard, { capture: true, passive: true });
+  });
+
+  window.addEventListener('pageshow', armGuard);
+  window.addEventListener('popstate', () => {
+    closeAllPopupsAndReturnHome();
+    // Immediately push the guard back so hitting Back never leaves the app
+    history.pushState({ [GUARD_KEY]: Date.now() }, '', window.location.href);
+  });
+
+  armGuard();
+})();
