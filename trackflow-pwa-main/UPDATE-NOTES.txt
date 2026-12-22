@@ -1,0 +1,40 @@
+TRACKFLOW PWA — VERIFIED ABOUT MENU REFRESH
+Build: 2026.12.18
+
+VISIBLE CHANGES
+1. A full-width separator and a small PROJECT label now appear after Add category.
+2. The About tile is a larger, clearly separated Liquid Glass card.
+3. The About tile shows two distinct text lines:
+   More about the project
+   Creator, features, repositories and links
+4. Opening About always starts at the top, even when Settings was scrolled.
+5. The About page includes a visible build stamp: Build 2026.12.18.
+
+UPDATE / CACHE FIX
+- index.html uses versioned URLs for app.js and styles.css.
+- sw.js uses a new cache name and pre-caches those exact versioned assets.
+- The local data key remains trackflow.v1. Do not change it.
+- Existing creator, PWA repository, LinkedIn, offline icons, backup features,
+  and saved local data behavior have been preserved from the merged base.
+
+PUBLISH
+1. Extract this ZIP.
+2. Upload ALL extracted files and the icons folder to the ROOT of the existing
+   trackflow-pwa GitHub repository (not inside a newly-created subfolder).
+3. Choose to replace matching files, then commit the changes to the branch used
+   by GitHub Pages.
+4. After Pages finishes deploying, close any installed TrackFlow window and
+   open the GitHub Pages website once while online. The new Build 2026.12.18
+   stamp in About confirms that the updated app.js has loaded.
+5. If the old screen still appears, use the browser's site settings to clear
+   only the cached website files/service worker, then reopen the website online.
+   Do not clear site data/storage unless you have a separate backup; that may
+   remove local TrackFlow records.
+
+FILES CHANGED
+- app.js
+- styles.css
+- index.html
+- sw.js
+
+All other project files and custom icon assets are included unchanged.

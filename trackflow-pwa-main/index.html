@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+  <title>TrackFlow</title>
+  <meta name="theme-color" content="#090b12">
+  <meta name="description" content="A private, offline-first expense tracker.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png"
+      sizes="192x192" href="icons/icon-192.png?v=20261218">
+  <link rel="apple-touch-icon"
+      sizes="152x152" href="icons/icon-152.png?v=20261218">
+  <link rel="apple-touch-icon"
+      sizes="180x180" href="icons/icon-180.png?v=20261218">
+  <link rel="apple-touch-icon"
+      sizes="512x512" href="icons/icon-512.png?v=20261218">
+  <link rel="stylesheet" href="styles.css?v=trackflow-about-refresh-20261218">
+</head>
+<body>
+  <!-- Soft glows behind the glass so the blur has something to refract -->
+  <div class="glow glow-a"></div><div class="glow glow-b"></div><div class="glow glow-c"></div>
+
+  <header>
+    <button id="menuButton" class="glass round" aria-label="Menu"></button>
+    <!-- Month toggle: every log is filed under the month shown here -->
+    <div id="monthSwitch" class="glass">
+      <button id="prevMonth" aria-label="Previous month">‹</button>
+      <span id="monthLabel"></span>
+      <button id="nextMonth" aria-label="Next month">›</button>
+    </div>
+    <button id="summaryButton" class="glass round away" aria-label="Summary"></button>
+  </header>
+
+  <!-- Swipeable pages: native scroll-snap gives smooth, GPU-driven swiping -->
+  <main id="pages">
+    <section id="pageRecords" class="page"></section>
+    <section id="pageWallets" class="page"></section>
+    <section id="pageAnalytics" class="page"></section>
+  </main>
+
+  <nav id="tabBar" class="glass"></nav>
+  <button id="fab" class="glass fab"></button>
+  <div id="composer"></div>
+  <div id="summary"></div>
+  <div id="overlay"></div>
+  <script src="./app.js"></script>
+</body>
+</html>
